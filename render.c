@@ -1,0 +1,115 @@
+#include "render.h"
+#include "opengl.h"
+#include "font.h"
+#include "main.h"
+
+Vector2 renderAspectratioTransform(Vector2 v){
+    float w = g_surface.pixel_size.x;
+    float h = g_surface.pixel_size.y;
+    if(w > h)
+        v.x *= h / w;
+    else
+        v.y *= w / h;
+    return v;
+}
+
+Vector2 renderAspectratioReTransform(Vector2 v){
+    float w = g_surface.pixel_size.x;
+    float h = g_surface.pixel_size.y;
+    if(w > h)
+        v.x *= w / h;
+    else
+        v.y *= h / w;
+    return v;
+}
+
+void renderFrame(Vector2 position,Vector2 size,Color color,float thickness){
+    size = renderAspectratioTransform(size);
+    openglRectangleDraw((Vector2){position.x,position.y - size.y + thickness},(Vector2){size.x ,thickness},(float*)&color);
+    openglRectangleDraw((Vector2){position.x - size.x + thickness,position.y},(Vector2){thickness,size.y},(float*)&color);
+    openglRectangleDraw((Vector2){position.x,position.y + size.y - thickness},(Vector2){size.x,thickness},(float*)&color);
+    openglRectangleDraw((Vector2){position.x + size.x - thickness,position.y},(Vector2){thickness,size.y},(float*)&color);
+}
+
+void renderSquare(Vector2 position,float size,Color color){
+    renderRectangle(position,(Vector2){size,size},color);
+}
+
+void renderRectangle(Vector2 position,Vector2 size,Color color){
+    if(size.x < 0.001f || size.y < 0.001f)
+        return;
+    openglRectangleDraw(position,renderAspectratioTransform(size),(float*)&color);
+}
+
+void renderTile(Vector2 position,float size,Color color,Color* lighting,BorderFlags border){
+    for(int i = 4;i--;){
+        lighting[i].r *= color.r;
+        lighting[i].g *= color.g;
+        lighting[i].b *= color.b;
+    }
+    openglRectangleLightingDraw(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
+}
+
+void renderChar(Vector2 position,char c,float scale,Color color,float thickness){
+    FontChar* font_char = g_vector_font + c;
+    
+    for(int i = 0;font_char->position[i][0];i++){
+        uint8* coords = font_char->position[i];
+        Vector2 coord_transform[] = {
+            {
+                ((float)coords[1] / 0x100 - 0.5f) * scale + position.x,
+                -((float)coords[0] / 0x100 - 0.5f) * scale + position.y,
+            },
+            {
+                ((float)coords[3] / 0x100 - 0.5f) * scale + position.x,
+                -((float)coords[2] / 0x100 - 0.5f) * scale + position.y
+            }
+        };
+        openglSegmentDraw(coord_transform[0],coord_transform[1],thickness * scale,(float*)&color);
+    }
+}
+
+void renderString(Vector2 position,String string,float scale,Color color,float thickness){
+    float down_offset = 0;
+    float offset = 0;
+    Vector2 f_scale = {scale,scale};
+    for(int j = 0;j < string.size;j++){
+        char string_char = string.data[j];
+        if(string_char == '\n'){
+            down_offset += 1;
+            offset = 0;
+        }
+        else{
+            Vector2 c_pos = {position.x + offset * f_scale.x,position.y + down_offset * f_scale.y};
+            renderChar(c_pos,string_char,scale,color,thickness);
+        }
+        offset += g_vector_font[string_char].width;
+    }
+}
+
+void renderValueBar(Vector2 position,Vector2 size,Color color,float value){
+    Vector2 offset = renderAspectratioTransform(size);
+    float thickness = offset.y / 3;
+    renderFrame(position,size,(Color){0.2f,0.2f,0.2f},thickness / 2);
+    offset.x -= thickness;
+    offset.y -= thickness;
+    size.x -= thickness;
+    size.y -= thickness;
+    renderRectangle(
+        (Vector2){position.x - offset.x * (1 - value),position.y},
+        (Vector2){size.x * value,size.y},
+        color
+    );
+    color.r *= 0.5f;
+    color.g *= 0.5f;
+    color.b *= 0.5f;
+    renderRectangle(
+        (Vector2){position.x + offset.x * value,position.y},
+        (Vector2){size.x * (1 - value),size.y},
+        color
+    );
+}
+
+void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color){
+    openglSegmentDraw(p1,p2,thickness,(float*)&color);
+}
