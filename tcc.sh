@@ -1,2 +1,2 @@
-tcc library.c main.c memory.c opengl.c print.c storage.c string.c syscall.c math.c font.c render.c tile.c -lX11 -lm -g
+tcc library.c main.c memory.c opengl.c print.c storage.c string.c syscall.c math.c font.c render.c tile.c entity.c -lX11 -lm -g
 ./a.out

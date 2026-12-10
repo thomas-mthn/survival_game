@@ -15,7 +15,11 @@
 
 #define MATH_EPSILON 0.001f
 
-static float mathAbs(float v){
+static int mathAbsi(int v){
+    return v < 0 ? -v : v;
+}
+
+static float mathAbsf(float v){
     return v < 0 ? -v : v;
 }
 
@@ -39,6 +43,7 @@ static float mathMinf(float v1,float v2){
     return v1 < v2 ? v1 : v2;
 }
 
+#define mathAbs(X)   generic((X),float: mathAbsf,default: mathAbsi)(X)
 #define mathMax(X,Y) generic((X),float: mathMaxf,default: mathMaxi)(X,Y)
 #define mathMin(X,Y) generic((X),float: mathMinf,default: mathMini)(X,Y)
 

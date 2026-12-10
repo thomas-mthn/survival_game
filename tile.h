@@ -2,7 +2,10 @@
 #define TILE_H
 
 #include "langext.h"
-#include "main.h"
+
+structure(Color){
+    float r,g,b;
+};
 
 structure(PowerGrid);
 
@@ -20,12 +23,14 @@ typedef enum{
     TILE_PLANT,
     TILE_POWER_POLE,
     TILE_LIGHT,
+    TILE_NEST,
     TILE_ESIZE,
 } TileType;
 
 typedef enum{
     GAS_BREATH,
     GAS_PLANT,
+    GAS_BEE_GAS,
     GAS_ESIZE,
 } GasType;
 
@@ -44,6 +49,7 @@ structure(Tile){
     float health;
     float grow;
     PowerGrid* grid;
+    int spawner_cooldown;
 };
 
 structure(Rule);
@@ -66,6 +72,7 @@ structure(TileStatic){
 };
 
 Tile* tileGet(int x,int y);
+void tileTick(int x,int y);
 
 extern TileStatic g_tile_static[];
 

@@ -3,14 +3,14 @@
 
 #include "langext.h"
 #include "memory.h"
+#include "vector2.h"
+#include "tile.h"
+
+#define FLOW_FACTOR 0.003f
 
 structure(Vector2i){
     int x;
     int y;
-};
-
-structure(Color){
-    float r,g,b;
 };
 
 structure(Surface){
@@ -20,7 +20,25 @@ structure(Surface){
     Vector2i pixel_size;
 };
 
+typedef enum{
+    ITEM_POWER_WIRE = TILE_ESIZE,
+    ITEM_TORCH,
+} ItemType;
+
+structure(Item){
+    union{
+        int type;
+        TileType tile_type;
+        ItemType item_type;
+    };
+    int count;
+    bool activated : 1;
+};
+
 float randomReal(void);
+Vector2 tilePositionTransform(Vector2 position);
+void physicsTick(Vector2* position,Vector2* velocity,float size);
+bool inventoryAdd(Item item);
 
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;

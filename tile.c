@@ -2,6 +2,7 @@
 #include "langext.h"
 #include "main.h"
 #include "math.h"
+#include "entity.h"
 
 #define RULES_ADD(...) .generate_rules   = (Rule[]){__VA_ARGS__},\
                        .n_generate_rules = countof(((Rule[]){__VA_ARGS__}))
@@ -65,6 +66,11 @@ TileStatic g_tile_static[] = {
         .generate_weight = 0.0125f,
         RULES_ADD({.tile_type = TILE_AIR,.weight = 16.0f}),
     },
+    [TILE_NEST] = {
+        .color = {0.8f,0.3f,0.2f},
+        .generate_weight = 0.002f,
+        RULES_ADD({.tile_type = TILE_AIR,.weight = 16.0f}),
+    },
 };
 
 structure(Chunk){
@@ -88,7 +94,7 @@ static Chunk* chunkGet(uint32 chunk_hash){
     Chunk* chunk = chunk_hashtable + chunk_hash % countof(chunk_hashtable);
     for(int i = chunk_hash + 1;;i++){
         if(chunk->hash == chunk_hash)
-            break;
+            return chunk;
         if(chunk->hash){
             chunk = chunk_hashtable + i % countof(chunk_hashtable);
             continue;
@@ -177,4 +183,100 @@ Tile* tileGet(int x,int y){
     }
 
     return chunk->tiles + ((x & CHUNK_WIDTH - 1) << CHUNK_SIZE | y & CHUNK_WIDTH - 1);
+}
+
+void tileTick(int x,int y){
+    Tile* tile = tileGet(x,y);
+
+    switch(tile->type){
+        case TILE_NEST:{
+            tile->spawner_cooldown -= 1;
+            if(tile->spawner_cooldown > 0)
+                break;
+            tile->spawner_cooldown = 0x1000;
+            for(int i = countof(g_neighbours);i--;){
+                Tile* neighbour = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
+                if(neighbour->type != TILE_AIR)
+                    continue;
+                EntityBee* bee = memoryAllocateZero(sizeof *bee);
+                bee->next = g_entity_bees;
+                bee->position = (Vector2){x + g_neighbours[i].x + 0.5f,y + g_neighbours[i].y + 0.5f};
+                g_entity_bees = bee;
+                break;
+            }
+        } break;
+        case TILE_AIR:{
+            for(int i = countof(g_neighbours);i--;){
+                Tile* side = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
+                if(side->type != TILE_AIR)
+                    continue;
+                Gas* tile_breath = tile->gasses + GAS_BREATH;
+                Gas* tile_plant = tile->gasses + GAS_PLANT;
+                Gas* side_breath = side->gasses + GAS_BREATH;
+                Gas* side_plant = side->gasses + GAS_PLANT;
+                float flow = tile_breath->amount + tile_plant->amount - side_breath->amount - side_plant->amount;
+                if(flow > 0){
+                    flow *= FLOW_FACTOR;
+                    float sum = tile_breath->amount + tile_plant->amount;
+                    float gas = tile_breath->amount / sum;
+                    float plant_gas = tile_plant->amount / sum;
+                    tile_breath->amount -= gas * flow;
+                    tile_plant->amount -= plant_gas * flow;
+                    side_breath->amount += gas * flow;
+                    side_plant->amount += plant_gas * flow;
+                    tile_breath->flow[i] += gas * flow;
+                    tile_plant->flow[i] += plant_gas * flow;
+                    side_breath->flow[i ^ 1] -= gas * flow;
+                    side_plant->flow[i ^ 1] -= plant_gas * flow;
+                }
+                float sum = tile_breath->amount + tile_plant->amount;
+                if(sum < MATH_EPSILON)
+                    continue;
+                float gas_1 = tile_breath->amount / sum;
+                float plant_gas_1 = tile_plant->amount / sum;
+                sum = side_breath->amount + side_plant->amount;
+                if(sum < MATH_EPSILON)
+                    continue;
+                float gas_2 = side_breath->amount / sum;
+                float plant_gas_2 = side_plant->amount / sum;
+
+                float flow_gas = (gas_1 - gas_2) * tile_breath->amount * FLOW_FACTOR * 0.5f;
+                tile_breath->amount -= flow_gas;
+                side_breath->amount += flow_gas;
+
+                float flow_gas_plant = (plant_gas_1 - plant_gas_2) * tile_plant->amount * FLOW_FACTOR * 0.5f;
+                tile_plant->amount -= flow_gas_plant;
+                side_plant->amount += flow_gas_plant;
+
+                tile_breath->flow[i] += flow_gas;
+                tile_plant->flow[i] += flow_gas_plant;
+
+                side_breath->flow[i ^ 1] -= flow_gas;
+                side_plant->flow[i ^ 1] -= flow_gas_plant;
+            }
+        } break;
+        case TILE_PLANT:{
+            for(int i = countof(g_neighbours);i--;){
+                Tile* side = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
+                if(side->type != TILE_AIR)
+                    continue;
+                float inhale = mathMin(side->gasses[GAS_PLANT].amount,0.00015f);
+                side->gasses[GAS_PLANT].amount -= inhale;
+                side->gasses[GAS_BREATH].amount += inhale;
+                tile->grow += inhale;
+                if(tile->grow < 1)
+                    continue;
+                side->type = TILE_PLANT;
+                side->grow = 0;
+                tile->grow = 0;
+            }
+        } break;
+    }
+    for(int i = countof(g_neighbours);i--;){
+        Tile* side = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
+        float flow = tile->temperature - side->temperature;
+        flow *= FLOW_FACTOR;
+        tile->temperature -= flow;
+        side->temperature += flow;
+    }
 }
