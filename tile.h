@@ -24,6 +24,9 @@ typedef enum{
     TILE_POWER_POLE,
     TILE_LIGHT,
     TILE_NEST,
+    TILE_BEE_WALL,
+    TILE_GEYSER,
+    TILE_WATER,
     TILE_ESIZE,
 } TileType;
 
@@ -39,20 +42,38 @@ structure(Gas){
     float flow[4];
 };
 
+structure(TileAir){
+    Gas gasses[GAS_ESIZE];
+};
+
 structure(Tile){
     TileType type;
-    Gas gasses[GAS_ESIZE];
-    float fuel;
-    float plant_matter;
-    float power_buffer;
     float temperature;
-    float health;
-    float grow;
-    PowerGrid* grid;
-    int spawner_cooldown;
+    union{
+        struct{
+            float health;
+            union{
+                int spawner_cooldown;
+                float plant_matter;
+                float power_buffer;
+                float grow;
+                struct{
+                    float fuel;
+                    PowerGrid* grid;
+                };
+            };
+        };
+        void* data;
+    };
 };
 
 structure(Rule);
+
+structure(RuleSet){
+    float base_weight;
+    int n_rule;
+    Rule* rules;
+};
 
 structure(TileStatic){
     Color color;
@@ -62,16 +83,20 @@ structure(TileStatic){
         float power_input;
     };
 
-    float generate_weight;
-    int n_generate_rules;
-    Rule* generate_rules;
+    RuleSet rule_generate;
+    RuleSet rule_bee;
     
     bool grid_io : 1;
     bool grid_consumer : 1;
     bool grid_producer : 1;
 };
 
+float tileNeighbourInfluence(TileType neighbour_type,RuleSet ruleset,float weight);
+TileType tileChooseTile(float* weights);
+float* tileHealthGet(Tile* tile);
+bool tileDamage(int x,int y,float damage);
 Tile* tileGet(int x,int y);
+void tileSet(Tile* tile,TileType type);
 void tileTick(int x,int y);
 
 extern TileStatic g_tile_static[];

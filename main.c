@@ -49,9 +49,9 @@ static bool keyDown(Key key){
     return g_key[key / 8] & 1 << key % 8;
 }
 
-static bool intersectSquareSquare(float* square1_pos,float* square2_pos,float square1_size,float square2_size){
-    bool x = mathAbs(square1_pos[0] - square2_pos[0]) <= square1_size + square2_size;
-    bool y = mathAbs(square1_pos[1] - square2_pos[1]) <= square1_size + square2_size;
+bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1_size,float square2_size){
+    bool x = mathAbs(square1_pos.x - square2_pos.x) <= square1_size + square2_size;
+    bool y = mathAbs(square1_pos.y - square2_pos.y) <= square1_size + square2_size;
     return x && y;
 }
 
@@ -121,8 +121,6 @@ typedef enum{
 static Overlay overlay; 
 
 static TileType tile_place = TILE_COAL;
-
-#define PLAYER_SIZE 0.3f
 
 structure(Ray){
 	Vector2 pos;
@@ -246,8 +244,10 @@ void physicsTick(Vector2* position,Vector2* velocity,float size){
 
 static float gasPressure(Tile* tile){
     float pressure = 0;
-    for(int i = GAS_ESIZE;i--;)
-        pressure += tile->gasses[i].amount;
+    for(int i = GAS_ESIZE;i--;){
+        TileAir* air = tile->data;
+        pressure += air->gasses[i].amount;
+    }
     return pressure;
 }
 
@@ -512,9 +512,7 @@ static void mouseLeftClick(void){
                             if(item_hold.type >= TILE_ESIZE)
                                 break;
                             tile->type = item_hold.type;
-                            tile->health = 1;
-                            memoryZero(tile->gasses,sizeof *tile->gasses);
-                            
+                            *tileHealthGet(tile) = 1;
                             item_hold.count -= 1;
                         } break;
                     }
@@ -789,8 +787,11 @@ int main(void){
         for(int x = g_player.position.x - SIM_SIZE;x < g_player.position.x + SIM_SIZE;x++){
             for(int y = g_player.position.y - SIM_SIZE;y < g_player.position.y + SIM_SIZE;y++){
                 Tile* tile = tileGet(x,y);
+                if(tile->type != TILE_AIR)
+                    continue;
+                TileAir* air = tile->data;
                 for(int i = GAS_ESIZE;i--;)
-                    memoryZero(tile->gasses[i].flow,sizeof tile->gasses[i].flow);
+                    memoryZero(air->gasses[i].flow,sizeof air->gasses[i].flow);
             }
         }
         
@@ -841,9 +842,10 @@ int main(void){
                             Tile* neighbour = tileGet(node->position.x + g_neighbours[i].x,node->position.y + g_neighbours[i].y);
                             if(neighbour->type != TILE_AIR)
                                 continue;
-                            if(neighbour->gasses[GAS_BREATH].amount > 1)
+                            TileAir* air = neighbour->data;
+                            if(air->gasses[GAS_BREATH].amount > 1)
                                 continue;
-                            neighbour->gasses[GAS_BREATH].amount = mathMix(neighbour->gasses[GAS_BREATH].amount,1,0.0005f * input_fraction);
+                            air->gasses[GAS_BREATH].amount = mathMix(air->gasses[GAS_BREATH].amount,1,0.0005f * input_fraction);
                         }
                         node->tile->temperature += 0.01f * input_fraction;
                     } break;
@@ -860,13 +862,14 @@ int main(void){
         }
 
         Tile* g_player_tile = tileGet(g_player.position.x,g_player.position.y);
+        TileAir* air = g_player_tile->data;
         g_player.gas -= 0.0002f;
         float inhale = 0.0004f;
         inhale = mathMin(inhale - (g_player.gas + inhale - 1.0f),inhale);
-        inhale = mathMin(g_player_tile->gasses[GAS_BREATH].amount,inhale);
+        inhale = mathMin(air->gasses[GAS_BREATH].amount,inhale);
         g_player.gas += inhale;
-        g_player_tile->gasses[GAS_BREATH].amount -= inhale;
-        g_player_tile->gasses[GAS_PLANT].amount += inhale;
+        air->gasses[GAS_BREATH].amount -= inhale;
+        air->gasses[GAS_PLANT].amount += inhale;
         
         if(g_player.gas < 0){
             g_player.health -= -g_player.gas;
@@ -886,24 +889,7 @@ int main(void){
 
         if(keyDown(KEY_RBUTTON)){
             Vector2 map_pos = renderPositionTransform(cursor_position);
-            Tile* tile = tileGet(map_pos.x,map_pos.y);
-            
-            if(tile->type != TILE_AIR){
-                tile->health -= 0.005f;
-                if(tile->health < 0){
-                    EntityItem* item = memoryAllocateZero(sizeof *item);
-                    item->item.type = tile->type;
-                    item->position.x = (int)map_pos.x + 0.5f;
-                    item->position.y = (int)map_pos.y + 0.5f;
-                            
-                    item->next = g_entity_items;
-                    g_entity_items = item;
-
-                    tile->type = TILE_AIR;
-                    tile->gasses[GAS_BREATH].amount = 0;
-                    tile->gasses[GAS_PLANT].amount = 0;
-                }
-            }
+            tileDamage(map_pos.x,map_pos.y,0.005f);
         }
 
         Vector2 aspect_ratio = renderAspectratioReTransform((Vector2){1,1});
@@ -966,13 +952,16 @@ int main(void){
                 else{
                     renderSquare(tile_pos,tileSizeTransform(1),g_tile_static[tile->type].color);
                 }
-                if(tile->type != TILE_AIR && tile->health != 1)
-                    renderValueBar(tile_pos,(Vector2){0.04f,0.01f},(Color){0.8f,0.3f,0.3f},tile->health);
+                if(tile->type != TILE_AIR && tile->health < 1 - MATH_EPSILON){
+                    float* health = tileHealthGet(tile);
+                    renderValueBar(tile_pos,tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.8f,0.3f,0.3f},*health);
+                }
 
                 switch(tile->type){
                     case TILE_AIR:{
                         float spawn_change = randomReal() * 0x40;
-                        if(tile->gasses[GAS_BREATH].amount > spawn_change){
+                        TileAir* air = tile->data;
+                        if(air->gasses[GAS_BREATH].amount > spawn_change){
                             EntityGas* entity = memoryAllocateZero(sizeof *entity);
                             entity->life_time = 0x200;
                             entity->gas_type = GAS_BREATH;
@@ -981,7 +970,7 @@ int main(void){
                             g_entity_gas = entity;
                         }
                         spawn_change = randomReal() * 0x40;
-                        if(tile->gasses[GAS_PLANT].amount > spawn_change){
+                        if(air->gasses[GAS_PLANT].amount > spawn_change){
                             EntityGas* entity = memoryAllocateZero(sizeof *entity);
                             entity->life_time = 0x200;
                             entity->gas_type = GAS_PLANT;
@@ -992,11 +981,11 @@ int main(void){
                         switch(overlay){
                             case OVERLAY_GAS:{
                                 Color color = gas_static[GAS_BREATH].color;
-                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.r * tile->gasses[GAS_BREATH].amount,color.g * tile->gasses[GAS_BREATH].amount,color.b * tile->gasses[GAS_BREATH].amount});
+                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.r * air->gasses[GAS_BREATH].amount,color.g * air->gasses[GAS_BREATH].amount,color.b * air->gasses[GAS_BREATH].amount});
                             } break;
                             case OVERLAY_PLANT_GAS:{
                                 Color color = gas_static[GAS_PLANT].color;
-                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.b * tile->gasses[GAS_PLANT].amount,color.g * tile->gasses[GAS_PLANT].amount,color.b * tile->gasses[GAS_PLANT].amount});
+                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.b * air->gasses[GAS_PLANT].amount,color.g * air->gasses[GAS_PLANT].amount,color.b * air->gasses[GAS_PLANT].amount});
                             } break;
                         }
                     } break;
@@ -1034,7 +1023,7 @@ int main(void){
                 color.g *= lighting.g;
                 color.b *= lighting.b;
             }
-            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(0.1f),color);
+            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(ITEM_SIZE),color);
         }
 
         for(EntityGas* entity = g_entity_gas;entity;entity = entity->next){
@@ -1045,7 +1034,7 @@ int main(void){
                 color.g *= lighting.g;
                 color.b *= lighting.b;
             }
-            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(0.1f),color);
+            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(GAS_SIZE),color);
         }
 
         for(EntityBee* entity = g_entity_bees;entity;entity = entity->next){
@@ -1056,7 +1045,7 @@ int main(void){
                 color.g *= lighting.g;
                 color.b *= lighting.b;
             }
-            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(0.1f),color);
+            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(BEE_SIZE),color);
         }
 
         Color player_color = {0.3f,0.5f,0.5f};

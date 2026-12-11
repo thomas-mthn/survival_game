@@ -6,6 +6,10 @@
 
 void entityTick(void);
 
+#define BEE_SIZE 0.1f
+#define GAS_SIZE 0.1f
+#define ITEM_SIZE 0.1f
+
 structure(EntityPlayer){
     Vector2 position;
     Vector2 velocity;
@@ -33,14 +37,18 @@ structure(BeeMemory){
     int n_visit;
 };
 
+typedef enum{
+    BEE_STATE_DECISION,
+    BEE_STATE_MOVE,
+    BEE_STATE_DESTROY,
+    BEE_STATE_BUILD,
+} BeeState;
+
 structure(EntityBee){
     EntityBee* next;
     Vector2 position;
     Vector2 velocity;
-    enum{
-        BEE_STATE_DECISION,
-        BEE_STATE_MOVE,
-    } state;
+    BeeState state;
     Vector2 destination;
     BeeMemory memory[0x100];
 };

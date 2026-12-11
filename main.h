@@ -6,7 +6,8 @@
 #include "vector2.h"
 #include "tile.h"
 
-#define FLOW_FACTOR 0.003f
+#define FLOW_FACTOR 0.003
+#define PLAYER_SIZE 0.3f
 
 structure(Vector2i){
     int x;
@@ -39,6 +40,7 @@ float randomReal(void);
 Vector2 tilePositionTransform(Vector2 position);
 void physicsTick(Vector2* position,Vector2* velocity,float size);
 bool inventoryAdd(Item item);
+bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1_size,float square2_size);
 
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;

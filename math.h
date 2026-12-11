@@ -13,7 +13,7 @@
 #include <immintrin.h>
 #endif
 
-#define MATH_EPSILON 0.001f
+#define MATH_EPSILON 0.0001f
 
 static int mathAbsi(int v){
     return v < 0 ? -v : v;
