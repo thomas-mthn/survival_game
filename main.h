@@ -42,6 +42,12 @@ structure(Settings){
     bool vsync;
 };
 
+structure(GameTime){
+    unsigned tick;
+    unsigned time;
+    float frame_delta;
+};
+
 float randomReal(void);
 Vector2 tilePositionTransform(Vector2 position);
 void physicsTick(Vector2* position,Vector2* velocity,float size);
@@ -51,6 +57,7 @@ bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;
 extern Settings g_settings;
+extern GameTime g_time;
 
 static Vector2i g_neighbours[] = {
     { 1,0},

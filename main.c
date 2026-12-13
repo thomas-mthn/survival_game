@@ -983,6 +983,7 @@ int main(void){
                 break;
             }
         }
+        
         //rendering
         int x_min = g_player.position.x - camera_zoom * aspect_ratio.x;
         int x_max = g_player.position.x + camera_zoom * aspect_ratio.x;
@@ -1064,25 +1065,6 @@ int main(void){
                         }
                     } break;
                     case TILE_AIR:{
-                        float spawn_change = randomReal() * 0x40;
-                        TileAir* air = tile->data;
-                        if(air->gasses[GAS_BREATH].amount > spawn_change){
-                            EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                            entity->life_time = 0x200;
-                            entity->gas_type = GAS_BREATH;
-                            entity->position = (Vector2){x + randomReal(),y + randomReal()};
-                            entity->next = g_entity_gas;
-                            g_entity_gas = entity;
-                        }
-                        spawn_change = randomReal() * 0x40;
-                        if(air->gasses[GAS_PLANT].amount > spawn_change){
-                            EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                            entity->life_time = 0x200;
-                            entity->gas_type = GAS_PLANT;
-                            entity->position = (Vector2){x + randomReal(),y + randomReal()};
-                            entity->next = g_entity_gas;
-                            g_entity_gas = entity;
-                        }
                         switch(overlay){
                             case OVERLAY_GAS:{
                                 Color color = gas_static[GAS_BREATH].color;
