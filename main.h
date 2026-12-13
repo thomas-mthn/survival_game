@@ -6,7 +6,7 @@
 #include "vector2.h"
 #include "tile.h"
 
-#define FLOW_FACTOR 0.003
+#define FLOW_FACTOR 0.003f
 #define PLAYER_SIZE 0.3f
 
 structure(Vector2i){
@@ -24,6 +24,7 @@ structure(Surface){
 typedef enum{
     ITEM_POWER_WIRE = TILE_ESIZE,
     ITEM_TORCH,
+    ITEM_BERRY,
 } ItemType;
 
 structure(Item){
@@ -36,6 +37,11 @@ structure(Item){
     bool activated : 1;
 };
 
+structure(Settings){
+    bool lighting;
+    bool vsync;
+};
+
 float randomReal(void);
 Vector2 tilePositionTransform(Vector2 position);
 void physicsTick(Vector2* position,Vector2* velocity,float size);
@@ -44,6 +50,7 @@ bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1
 
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;
+extern Settings g_settings;
 
 static Vector2i g_neighbours[] = {
     { 1,0},

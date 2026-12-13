@@ -41,12 +41,7 @@ void renderRectangle(Vector2 position,Vector2 size,Color color){
     openglRectangleDraw(position,renderAspectratioTransform(size),(float*)&color);
 }
 
-void renderTile(Vector2 position,float size,Color color,Color* lighting,BorderFlags border){
-    for(int i = 4;i--;){
-        lighting[i].r *= color.r;
-        lighting[i].g *= color.g;
-        lighting[i].b *= color.b;
-    }
+void renderTile(Vector2 position,float size,Color* lighting,BorderFlags border){
     openglRectangleLightingDraw(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
 }
 

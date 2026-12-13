@@ -150,7 +150,7 @@ String stringNumberToString(MemoryArena* arena,int number){
         number = -number;
     }
 
-    String result = {.data = memoryArenaAllocate(arena,length),.size = length};
+    String result = {.data = arena ? memoryArenaAllocate(arena,length) : memoryAllocate(length),.size = length};
     
     while(length--){
         result.data[length] = number % 10 + '0';

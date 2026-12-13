@@ -16,7 +16,7 @@ structure(DirEntryList){
     String name;
 };
 
-DirEntryList* storageDirEntries(char* path);
+DirEntryList* storageDirEntries(MemoryArena* arena,char* path);
 bool storageFileExist(char* path);
 FileContent storageFileRead(MemoryArena* arena,char* path);
 bool storageFileReadStatic(void* data,size_t size,char* path);

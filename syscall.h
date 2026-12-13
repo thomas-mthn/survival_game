@@ -67,10 +67,13 @@ long systemOpen(char* filename,int flags,int mode);
 long systemFileStat(unsigned file_descriptor,KernelStat* stat);
 long systemClose(unsigned file_descriptor);
 long systemRead(unsigned file_descriptor,void* buffer,size_t buffer_size);
+
 void* systemMemoryMap(void* address,size_t length,int protection,int flags,int fd,long offset);
+long systemMemoryUnmap(void* address,size_t length);
+
 long systemGetdents(unsigned file_descriptor,DirectoryEntry* buffer,int buffer_length);
 
-long systemMemoryUnmap(void* address,size_t length);
+long systemTimeGet(TimeSpec* timeval);
 long systemNanoSleep(TimeSpec* requested,TimeSpec* remaining);
 
 void systemProcessExit(int exit_code);

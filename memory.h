@@ -40,7 +40,5 @@ void* allocatorFreeListAllocZero(AllocatorFreeList* free_list,size_t size);
 
 void allocatorFreeListFreeAll(AllocatorFreeList* free_list);
 
-extern MemoryArena g_arena_frame;
-
 #endif
 

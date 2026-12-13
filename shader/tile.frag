@@ -1,12 +1,13 @@
-#version 330 core
-out vec4 FragColor;
+#version 450 core
 
-in vec2 uv_io;
-flat in vec3 color1_io;
-flat in vec3 color2_io;
-flat in vec3 color3_io;
-flat in vec3 color4_io;
-flat in int border_io;
+layout (location = 0) out vec4 FragColor;
+
+layout (location = 0) in vec2 uv_io;
+layout (location = 1) flat in vec3 color1_io;
+layout (location = 2) flat in vec3 color2_io;
+layout (location = 3) flat in vec3 color3_io;
+layout (location = 4) flat in vec3 color4_io;
+layout (location = 5) flat in int border_io;
 
 void main(){
     vec3 m1 = mix(color1_io,color2_io,uv_io.y);

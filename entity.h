@@ -15,6 +15,17 @@ structure(EntityPlayer){
     Vector2 velocity;
     float health;
     float gas;
+    float food;
+};
+
+typedef enum{
+    ENTITY_BEE = 1,
+    ENTITY_GAS,
+} EntityType;
+
+structure(EntityBase){
+    EntityBase* query_next;
+    Vector2 position;
 };
 
 structure(EntityItem){
@@ -45,8 +56,8 @@ typedef enum{
 } BeeState;
 
 structure(EntityBee){
+    EntityBase base;
     EntityBee* next;
-    Vector2 position;
     Vector2 velocity;
     BeeState state;
     Vector2 destination;
@@ -57,5 +68,7 @@ extern EntityPlayer g_player;
 extern EntityBee* g_entity_bees;
 extern EntityItem* g_entity_items;
 extern EntityGas* g_entity_gas;
+
+EntityBase* entityQuery(Vector2 position,float query_radius,EntityType type);
 
 #endif

@@ -1,6 +1,6 @@
 #include "print.h"
 #include "syscall.h"
-#include "memory.h"
+#include "main.h"
 
 void print(String str){
     systemWrite(1,str.data,str.size);

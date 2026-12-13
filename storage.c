@@ -7,10 +7,10 @@
 #include "../win32/w_kernel.h"
 #endif
 
-DirEntryList* storageDirEntries(char* path){
+DirEntryList* storageDirEntries(MemoryArena* arena,char* path){
 #ifdef __linux__
     int dir = systemOpen(path,0,0);
-    char* buffer = memoryArenaAllocate(&g_arena_frame,0x10000);
+    char* buffer = memoryArenaAllocate(arena,0x10000);
     int n = systemGetdents(dir,(void*)buffer,0x10000);
     if(n <= 0)
         return 0;
@@ -19,7 +19,7 @@ DirEntryList* storageDirEntries(char* path){
         DirectoryEntry* entry = (void*)buffer;
         buffer += entry->reclen;
         n -= entry->reclen;
-        DirEntryList* node = memoryArenaAllocate(&g_arena_frame,sizeof *node);
+        DirEntryList* node = memoryArenaAllocate(arena,sizeof *node);
         node->name = stringMake((char*)entry->name);
         node->next = list;
         list = node;

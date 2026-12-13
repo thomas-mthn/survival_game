@@ -105,6 +105,17 @@ long systemMemoryUnmap(void* address,size_t length){
     return ret;
 }
 
+long systemTimeGet(TimeSpec* timeval){
+    long ret;
+    asm volatile(
+        "syscall"
+        : "=a" (ret)
+        : "a"(0xe4),"D"(1),"S"(timeval)
+        : "rcx", "r11", "memory"
+    );
+    return ret;
+}
+
 long systemNanoSleep(TimeSpec* requested,TimeSpec* remaining){
     long ret;
     asm volatile(

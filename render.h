@@ -23,6 +23,6 @@ void renderString(Vector2 position,String string,float scale,Color color,float t
 void renderValueBar(Vector2 position,Vector2 size,Color color,float value);
 void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color);
 
-void renderTile(Vector2 position,float size,Color color,Color* lighting,BorderFlags border);
+void renderTile(Vector2 position,float size,Color* lighting,BorderFlags border);
 
 #endif

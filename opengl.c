@@ -252,6 +252,7 @@ void openglInit(void){
     for(int i = countof(functions);i--;){
         *functions[i].fn_ptr = libraryFunctionLoad(gl_lib,functions[i].name);
         if(!*functions[i].fn_ptr){
+            PRINT_LITERAL("opengl failed to load");
             libraryUnload(gl_lib);
             gl_lib = 0;
             return;
@@ -304,7 +305,7 @@ void openglInit(void){
     XFlush(g_surface.display);
     void* gl_context = glxCreateContextAttribsARB(g_surface.display,fb_config,0,true,gl_context_attribute);
     glxMakeCurrent(g_surface.display,g_surface.window,gl_context);
-    glxSwapIntervalEXT(g_surface.display,g_surface.window,1);
+    glxSwapIntervalEXT(g_surface.display,g_surface.window,g_settings.vsync);
 
     unsigned VBO;
     glGenBuffers(1,&VBO);
