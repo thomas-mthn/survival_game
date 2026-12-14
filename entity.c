@@ -302,16 +302,12 @@ void entityTick(void){
         physicsTick(&entity->position,&entity->velocity,ITEM_SIZE);
         if(vector2DistanceSquare(g_player.position,entity->position) > 4.0f)
             goto next_node;
-        Vector2 relative = {
-            g_player.position.x - entity->position.x,
-            g_player.position.y - entity->position.y
-        };
-        Vector2 direction = vector2Normalize(relative);
+        Vector2 direction = vector2Direction(entity->position,g_player.position);
         float distance = vector2DistanceSquare(g_player.position,entity->position);
-        float strength = 0.01f / distance;
-        entity->velocity.x += direction.x * strength;
-        entity->velocity.y += direction.y * strength;
-        if(vector2DistanceSquare(g_player.position,entity->position) < 0.125f){
+        float strength = 0.1f / distance;
+        entity->velocity.x += direction.x * strength * g_time.frame_delta;
+        entity->velocity.y += direction.y * strength * g_time.frame_delta;
+        if(vector2DistanceSquare(entity->position,g_player.position) < 0.125f){
             inventoryAdd(entity->item);
             if(previous)
                 previous->next = entity->next;
@@ -327,7 +323,7 @@ void entityTick(void){
         entity = entity->next;
     }
     for(EntityGas* entity = g_entity_gas,*previous = 0;entity;){
-        entity->life_time -= 1;
+        entity->life_time -= g_time.frame_delta;
         if(entity->life_time < 0){
             if(previous)
                 previous->next = entity->next;
@@ -346,7 +342,7 @@ void entityTick(void){
                 float fraction = mathFract(entity->position.a[i > 1]);
                 if(i & 1)
                     fraction = -fraction;
-                entity->velocity.a[i > 1] += air->gasses[entity->gas_type].flow[i] * fraction * 3.0f;
+                entity->velocity.a[i > 1] += air->gasses[entity->gas_type].flow[i] * fraction * 30.0f * g_time.frame_delta;
             }
         }
         physicsTick(&entity->position,&entity->velocity,GAS_SIZE);

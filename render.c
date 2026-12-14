@@ -1,5 +1,6 @@
 #include "render.h"
 #include "opengl.h"
+#include "vulkan.h"
 #include "font.h"
 #include "main.h"
 
@@ -25,10 +26,10 @@ Vector2 renderAspectratioReTransform(Vector2 v){
 
 void renderFrame(Vector2 position,Vector2 size,Color color,float thickness){
     size = renderAspectratioTransform(size);
-    openglRectangleDraw((Vector2){position.x,position.y - size.y + thickness},(Vector2){size.x ,thickness},(float*)&color);
-    openglRectangleDraw((Vector2){position.x - size.x + thickness,position.y},(Vector2){thickness,size.y},(float*)&color);
-    openglRectangleDraw((Vector2){position.x,position.y + size.y - thickness},(Vector2){size.x,thickness},(float*)&color);
-    openglRectangleDraw((Vector2){position.x + size.x - thickness,position.y},(Vector2){thickness,size.y},(float*)&color);
+    renderRectangle((Vector2){position.x,position.y - size.y + thickness},(Vector2){size.x ,thickness},color);
+    renderRectangle((Vector2){position.x - size.x + thickness,position.y},(Vector2){thickness,size.y},color);
+    renderRectangle((Vector2){position.x,position.y + size.y - thickness},(Vector2){size.x,thickness},color);
+    renderRectangle((Vector2){position.x + size.x - thickness,position.y},(Vector2){thickness,size.y},color);
 }
 
 void renderSquare(Vector2 position,float size,Color color){
@@ -38,7 +39,10 @@ void renderSquare(Vector2 position,float size,Color color){
 void renderRectangle(Vector2 position,Vector2 size,Color color){
     if(size.x < 0.001f || size.y < 0.001f)
         return;
-    openglRectangleDraw(position,renderAspectratioTransform(size),(float*)&color);
+    if(g_settings.vulkan)
+        vulkanRectangleDraw(position,renderAspectratioTransform(size),(float*)&color);
+    else
+        openglRectangleDraw(position,renderAspectratioTransform(size),(float*)&color);
 }
 
 void renderTile(Vector2 position,float size,Color* lighting,BorderFlags border){
@@ -60,7 +64,7 @@ void renderChar(Vector2 position,char c,float scale,Color color,float thickness)
                 -((float)coords[2] / 0x100 - 0.5f) * scale + position.y
             }
         };
-        openglSegmentDraw(coord_transform[0],coord_transform[1],thickness * scale,(float*)&color);
+        renderSegment(coord_transform[0],coord_transform[1],thickness * scale,color);
     }
 }
 
@@ -106,5 +110,8 @@ void renderValueBar(Vector2 position,Vector2 size,Color color,float value){
 }
 
 void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color){
-    openglSegmentDraw(p1,p2,thickness,(float*)&color);
+    if(g_settings.vulkan)
+        vulkanSegmentDraw(p1,p2,thickness,(float*)&color);
+    else
+        openglSegmentDraw(p1,p2,thickness,(float*)&color);
 }

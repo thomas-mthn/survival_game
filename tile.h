@@ -31,6 +31,7 @@ typedef enum{
     TILE_WATER,
     TILE_PUMP,
     TILE_FARM,
+    TILE_DIRT,
     TILE_ESIZE,
 } TileType;
 
@@ -71,7 +72,7 @@ structure(Tile){
                 //farm
                 struct{
                     bool plant;
-                    int16 plant_growth;
+                    int8 plant_growth;
                 };
                 //nest
                 int spawner_cooldown;

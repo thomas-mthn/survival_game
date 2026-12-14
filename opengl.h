@@ -6,6 +6,7 @@
 void openglInit(void);
 void openglSwapBuffers(void);
 void openglViewportSet(int width,int height);
+void openglVerticalSync(void);
 
 void openglRectangleDraw(Vector2 position,Vector2 size,float* color);
 void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border);

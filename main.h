@@ -25,6 +25,7 @@ typedef enum{
     ITEM_POWER_WIRE = TILE_ESIZE,
     ITEM_TORCH,
     ITEM_BERRY,
+    ITEM_PIPE,
 } ItemType;
 
 structure(Item){
@@ -40,6 +41,7 @@ structure(Item){
 structure(Settings){
     bool lighting;
     bool vsync;
+    bool vulkan;
 };
 
 structure(GameTime){

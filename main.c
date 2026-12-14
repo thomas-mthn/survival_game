@@ -57,8 +57,9 @@ bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1
 }
 
 Settings g_settings = {
-    .lighting = true,
+    .lighting = false,
     .vsync = true,
+    .vulkan = false,
 };
 
 structure(Tile);
@@ -121,12 +122,6 @@ typedef enum{
 static Overlay overlay; 
 
 static TileType tile_place = TILE_COAL;
-
-structure(GameTime){
-    unsigned tick;
-    unsigned time;
-    float frame_delta;
-};
 
 GameTime g_time;
 
@@ -650,7 +645,7 @@ static KeyTranslate keyTranslate(Key key){
 }
 
 #define COMMAND_LIST \
-    X(LIGHTING)
+    X(LIGHTING) X(VSYNC) X(RDBACKEND)
 
 typedef enum{
 #define X(name) COMMAND_##name,
@@ -696,15 +691,15 @@ int main(void){
 
     if(!g_surface.display)
         return 0;
-    
-    openglInit();
-#if 0
-    vulkanInit();
-#endif
+
+    if(g_settings.vulkan)
+        vulkanInit();
+    else
+        openglInit();
+
     XEvent event;
  
     unsigned prev_time = getTick();
-    
     for(;;){
         while(XPending(g_surface.display)){
 			XNextEvent(g_surface.display,&event);
@@ -762,14 +757,21 @@ int main(void){
                                             if(!stringCompareSizeInsensitive(command,commands[i]))
                                                 continue;
                                             switch(i){
+                                                case COMMAND_RDBACKEND:{
+                                                    g_settings.vulkan ^= true;
+                                                } break;
                                                 case COMMAND_LIGHTING:{
                                                     g_settings.lighting ^= true;
+                                                } break;
+                                                case COMMAND_VSYNC:{
+                                                    g_settings.vsync ^= true;
+                                                    PRINT_VAR(g_settings.vsync);
+                                                    openglVerticalSync();
                                                 } break;
                                             }
                                             ConsoleContent* content = memoryArenaAllocate(&console.arena,sizeof *content);
                                             content->content = stringCreate(&console.arena,console.index - console.buffer);
                                             memoryCopy(content->content.data,console.buffer,content->content.size);
-                                            printNumberNL(content->content.size);
                                             content->next = console.content;
                                             console.content = content;
                                         
@@ -798,10 +800,14 @@ int main(void){
                             menu_state = menu_state == MENU_NONE ? MENU_PAUSE : MENU_NONE;
                         } break;
                         case KEY_C:{
+                            if(menu_state != MENU_NONE)
+                                break;
                             menu_state = MENU_CRAFT;
                         } break;
                         case KEY_0: case KEY_1: case KEY_2: case KEY_3: case KEY_4:
                         case KEY_5: case KEY_6: case KEY_7: case KEY_8: case KEY_9:{
+                            if(menu_state != MENU_NONE)
+                                break;
                             int index = (int[]){
                                 [KEY_0] = 9,[KEY_1] = 0,[KEY_2] = 1,[KEY_3] = 2,[KEY_4] = 3,
                                 [KEY_5] = 4,[KEY_6] = 5,[KEY_7] = 6,[KEY_8] = 7,[KEY_9] = 8,
@@ -811,22 +817,14 @@ int main(void){
                             inventory[index] = temp;
                         } break;
                         case KEY_F1: case KEY_F2: case KEY_F3: case KEY_F4:{
+                            if(menu_state != MENU_NONE)
+                                break;
                             overlay = (Overlay[]){
                                 [KEY_F1] = OVERLAY_NORMAL,
                                 [KEY_F2] = OVERLAY_GAS,
                                 [KEY_F3] = OVERLAY_PLANT_GAS,
                                 [KEY_F4] = OVERLAY_TEMPERATURE,
                             } [event.xkey.keycode];
-                        } break;
-                        case KEY_LEFT_OLD:{
-                            tile_place -= 1;
-                            if(tile_place == TILE_AIR)
-                                tile_place = TILE_ESIZE - 1;
-                        } break;
-                        case KEY_RIGHT_OLD:{
-                            tile_place += 1;
-                            if(tile_place == TILE_ESIZE)
-                                tile_place = TILE_SOLID;
                         } break;
                     }
                 } break;
@@ -844,7 +842,6 @@ int main(void){
 
         g_time.time = getTick();
         g_time.frame_delta = (float)(g_time.time - prev_time) / 0x10000;
-        PRINT_VAR(g_time.frame_delta * 0x10000);
 
 #define SIM_SIZE 0x40
         
@@ -946,19 +943,21 @@ int main(void){
         }
         
         physicsTick(&g_player.position,&g_player.velocity,PLAYER_SIZE);
-        
-        if(keyDown(KEY_A))
-            g_player.velocity.x -= 0.3f * g_time.frame_delta;
-        if(keyDown(KEY_D))
-            g_player.velocity.x += 0.3f * g_time.frame_delta;
-        if(keyDown(KEY_S))
-            g_player.velocity.y -= 0.3f * g_time.frame_delta;
-        if(keyDown(KEY_W))
-            g_player.velocity.y += 0.3f * g_time.frame_delta;
 
-        if(keyDown(KEY_RBUTTON)){
-            Vector2 map_pos = renderPositionTransform(cursor_position);
-            tileDamage(map_pos.x,map_pos.y,0.005f);
+        if(menu_state == MENU_NONE){
+            if(keyDown(KEY_A))
+                g_player.velocity.x -= 0.3f * g_time.frame_delta;
+            if(keyDown(KEY_D))
+                g_player.velocity.x += 0.3f * g_time.frame_delta;
+            if(keyDown(KEY_S))
+                g_player.velocity.y -= 0.3f * g_time.frame_delta;
+            if(keyDown(KEY_W))
+                g_player.velocity.y += 0.3f * g_time.frame_delta;
+
+            if(keyDown(KEY_RBUTTON)){
+                Vector2 map_pos = renderPositionTransform(cursor_position);
+                tileDamage(map_pos.x,map_pos.y,0.05f);
+            }
         }
 
         Vector2 aspect_ratio = renderAspectratioReTransform((Vector2){1,1});
@@ -983,7 +982,7 @@ int main(void){
                 break;
             }
         }
-        
+
         //rendering
         int x_min = g_player.position.x - camera_zoom * aspect_ratio.x;
         int x_max = g_player.position.x + camera_zoom * aspect_ratio.x;
@@ -1190,10 +1189,14 @@ int main(void){
                 }
             } break;
         }
+        PRINT_VAR(g_time.frame_delta * 0x10000);
         //cleanup
         prev_time = g_time.time;
         g_time.tick += 1;
-        openglSwapBuffers();
+        if(g_settings.vulkan)
+            vulkanSwapBuffers();
+        else
+            openglSwapBuffers();
         light_list = 0;
         memoryArenaFree(&g_arena_frame);
     }

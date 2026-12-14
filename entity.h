@@ -40,7 +40,7 @@ structure(EntityGas){
     Vector2 position;
     Vector2 velocity;
     GasType gas_type;
-    int life_time;
+    float life_time;
 };
 
 structure(BeeMemory){

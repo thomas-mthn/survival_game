@@ -305,8 +305,8 @@ void openglInit(void){
     XFlush(g_surface.display);
     void* gl_context = glxCreateContextAttribsARB(g_surface.display,fb_config,0,true,gl_context_attribute);
     glxMakeCurrent(g_surface.display,g_surface.window,gl_context);
-    glxSwapIntervalEXT(g_surface.display,g_surface.window,g_settings.vsync);
-
+    openglVerticalSync();
+    
     unsigned VBO;
     glGenBuffers(1,&VBO);
     glBindBuffer(GL_ARRAY_BUFFER,VBO);
@@ -351,6 +351,8 @@ void openglInit(void){
 }
 
 void openglViewportSet(int width,int height){
+    if(g_settings.vulkan)
+        return;
     glViewport(0,0,width,height);
 }
 
@@ -393,7 +395,10 @@ static void quadDraw(Vertex* vertices){
     vertex_counter += 6;
     if(vertex_pointer > vertex_buffer + countof(vertex_buffer) - sizeof(*vertices) * 6)
         drawCall();
-    drawCall();
+}
+
+void openglVerticalSync(void){
+    glxSwapIntervalEXT(g_surface.display,g_surface.window,g_settings.vsync);
 }
 
 void openglSwapBuffers(void){
@@ -403,6 +408,8 @@ void openglSwapBuffers(void){
 }
 
 void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
+    if(g_settings.vulkan)
+        return;
     Vertex vertices[] = {
         {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
         {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
@@ -415,6 +422,8 @@ void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
 }
 
 void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border){
+    if(g_settings.vulkan)
+        return;
     int indices[] = {0,1,2,3,1,2};
     VertexTile vertices[countof(indices)];
     float positions[][2] = {
@@ -444,6 +453,8 @@ void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int 
 }
 
 void openglSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
+    if(g_settings.vulkan)
+        return;
     Vector2 direction = vector2Direction(p1,p2);
         
     Vector2 quad[] = {

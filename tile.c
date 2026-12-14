@@ -217,7 +217,7 @@ bool tileDamage(int x,int y,float damage){
     float* health = tileHealthGet(tile);
     if(!health)
         return true;
-    *health -= damage;
+    *health -= damage * g_time.frame_delta;
     if(*health >= 0)
         return false;
     EntityItem* item = memoryAllocateZero(sizeof *item);
@@ -432,20 +432,20 @@ void tileTick(int x,int y){
                 side_breath->flow[i ^ 1] -= flow_gas;
                 side_plant->flow[i ^ 1] -= flow_gas_plant;
             }
-            float spawn_change = randomReal() * 0x40 * g_time.frame_delta;
+            float spawn_change = randomReal() * 0x4 / g_time.frame_delta;
             TileAir* air = tile->data;
             if(air->gasses[GAS_BREATH].amount > spawn_change){
                 EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                entity->life_time = 0x200;
+                entity->life_time = 0x40;
                 entity->gas_type = GAS_BREATH;
                 entity->position = (Vector2){x + randomReal(),y + randomReal()};
                 entity->next = g_entity_gas;
                 g_entity_gas = entity;
             }
-            spawn_change = randomReal() * 0x40 * g_time.frame_delta;
+            spawn_change = randomReal() * 0x4 / g_time.frame_delta;
             if(air->gasses[GAS_PLANT].amount > spawn_change){
                 EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                entity->life_time = 0x200;
+                entity->life_time = 0x40;
                 entity->gas_type = GAS_PLANT;
                 entity->position = (Vector2){x + randomReal(),y + randomReal()};
                 entity->next = g_entity_gas;
