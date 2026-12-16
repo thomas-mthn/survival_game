@@ -722,25 +722,25 @@ structure(VkPipelineDynamicStateCreateInfo){
 };
 
 structure(VkGraphicsPipelineCreateInfo){
-    VkStructureType                                  sType;
-    void*                                      pNext;
-    VkPipelineCreateFlags                            flags;
-    uint32                                         stageCount;
-    VkPipelineShaderStageCreateInfo*           pStages;
-    VkPipelineVertexInputStateCreateInfo*      pVertexInputState;
-    VkPipelineInputAssemblyStateCreateInfo*    pInputAssemblyState;
-    void*     pTessellationState;
-    VkPipelineViewportStateCreateInfo*         pViewportState;
-    VkPipelineRasterizationStateCreateInfo*    pRasterizationState;
-    VkPipelineMultisampleStateCreateInfo*      pMultisampleState;
-    VkPipelineDepthStencilStateCreateInfo*     pDepthStencilState;
-    VkPipelineColorBlendStateCreateInfo*       pColorBlendState;
-    VkPipelineDynamicStateCreateInfo*          pDynamicState;
-    void*                                 layout;
-    void*                                     renderPass;
-    uint32                                         subpass;
-    void*                                       basePipelineHandle;
-    int32                                          basePipelineIndex;
+    VkStructureType type;
+    void* next;
+    VkPipelineCreateFlags flags;
+    uint32 n_stage;
+    VkPipelineShaderStageCreateInfo*  stages;
+    VkPipelineVertexInputStateCreateInfo*  vertex_input_state;
+    VkPipelineInputAssemblyStateCreateInfo* input_assembly_state;
+    void* tesselation_state;
+    VkPipelineViewportStateCreateInfo* viewport_state;
+    VkPipelineRasterizationStateCreateInfo* rasterization_state;
+    VkPipelineMultisampleStateCreateInfo* multisample_state;
+    VkPipelineDepthStencilStateCreateInfo* depth_stencil_state;
+    VkPipelineColorBlendStateCreateInfo* color_blend_state;
+    VkPipelineDynamicStateCreateInfo* dynamic_state;
+    void* layout;
+    void* render_pass;
+    uint32 subpass;
+    void* base_pipeline_handle;
+    int32 base_pipeline_index;
 };
 
 structure(VkPresentInfoKHR){

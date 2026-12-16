@@ -19,23 +19,7 @@ structure(Surface){
     size_t window;
     void* display;
     Vector2i pixel_size;
-};
-
-typedef enum{
-    ITEM_POWER_WIRE = TILE_ESIZE,
-    ITEM_TORCH,
-    ITEM_BERRY,
-    ITEM_PIPE,
-} ItemType;
-
-structure(Item){
-    union{
-        int type;
-        TileType tile_type;
-        ItemType item_type;
-    };
-    int count;
-    bool activated : 1;
+    Vector2 aspect_ratio;
 };
 
 structure(Settings){

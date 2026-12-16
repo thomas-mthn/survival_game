@@ -285,12 +285,12 @@ void openglInit(void){
         AllocNone
     );
     swa.event_mask = ExposureMask | KeyPressMask | StructureNotifyMask | ButtonPressMask;
-#define WINDOW_SIZE 1024
+
     g_surface.window = XCreateWindow(
         g_surface.display,
         RootWindow(g_surface.display,g_surface.screen),
         10,10,           
-        WINDOW_SIZE,WINDOW_SIZE,
+        g_surface.pixel_size.x,g_surface.pixel_size.y,
         0,
         vi->depth,
         InputOutput,
@@ -298,7 +298,6 @@ void openglInit(void){
         CWColormap | CWEventMask,
         &swa
     );
-    g_surface.pixel_size = (Vector2i){WINDOW_SIZE,WINDOW_SIZE};
     XStoreName(g_surface.display,g_surface.window,"survival game");
     XSelectInput(g_surface.display,g_surface.window,ExposureMask | KeyPressMask | PointerMotionMask | ButtonPressMask | ButtonReleaseMask | StructureNotifyMask);
     XMapWindow(g_surface.display,g_surface.window);

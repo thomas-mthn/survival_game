@@ -12,6 +12,7 @@ structure(PowerGrid);
 #define CHUNK_WIDTH (1u << 4u)
 #define CHUNK_SIZE (CHUNK_WIDTH * CHUNK_WIDTH)
 
+#define FARM_DIRT_MAX 0x40
 #define FARM_GROWN 0x10
 
 typedef enum{
@@ -32,6 +33,7 @@ typedef enum{
     TILE_PUMP,
     TILE_FARM,
     TILE_DIRT,
+    TILE_CHEST,
     TILE_ESIZE,
 } TileType;
 
@@ -45,6 +47,29 @@ typedef enum{
 structure(Gas){
     float amount;
     float flow[4];
+};
+
+typedef enum{
+    ITEM_POWER_WIRE = TILE_ESIZE,
+    ITEM_TORCH,
+    ITEM_BERRY,
+    ITEM_PIPE,
+    ITEM_BUCKET,
+} ItemType;
+
+structure(Item){
+    union{
+        int type;
+        TileType tile_type;
+        ItemType item_type;
+    };
+    int count;
+    bool activated : 1;
+};
+
+structure(TileChest){
+    float health;
+    Item item[0x10];
 };
 
 structure(TileAir){
@@ -73,6 +98,8 @@ structure(Tile){
                 struct{
                     bool plant;
                     int8 plant_growth;
+                    int8 farm_water;
+                    int8 farm_dirt;
                 };
                 //nest
                 int spawner_cooldown;

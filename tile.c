@@ -53,7 +53,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .grid_io = true,
     },
     [TILE_COAL] = {
-        .color = {0.1f,0.1f,0.1f},
+        .color = {0.05f,0.05f,0.05f},
         .rule_generate = {
             .base_weight = 0.1f,
             RULES_ADD(
@@ -108,6 +108,16 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     },
     [TILE_FARM] = {
         .color = {0.5f,0.3f,0.15f},
+    },
+    [TILE_DIRT] = {
+        .color = {0.3f,0.2f,0.07f},
+        .rule_generate = {
+            .base_weight = 0.1f,
+            RULES_ADD({.tile_type = TILE_DIRT,.weight = 4.0f}),
+        },
+    },
+    [TILE_CHEST] = {
+        .color = {0.3f,0.2f,0.07f},
     },
 };
 
@@ -187,6 +197,9 @@ float* tileHealthGet(Tile* tile){
         case TILE_AIR:{
             return 0;
         } break;
+        case TILE_CHEST:{
+            return &((TileChest*)tile->data)->health;
+        } break;
         default:{
             TileStatic* tile_s = g_tile_static + tile->type;
             if(tile_s->grid_io)
@@ -250,6 +263,9 @@ void tileSet(Tile* tile,TileType type){
             tile->plant = false;
             tile->plant_growth = 0;
         } break;
+        case TILE_CHEST:{
+            tile->data = memoryAllocateZero(sizeof(TileChest));
+        } break;
         case TILE_WATER:{
             tile->data = memoryAllocateZero(sizeof(TileWater));
         } break;
@@ -308,6 +324,11 @@ Tile* tileGet(int x,int y){
             int x = CHUNK_WIDTH / 2 - spawn_air_size / 2 + i / spawn_air_size;
             int y = CHUNK_WIDTH / 2 - spawn_air_size / 2 + i % spawn_air_size;
             Tile* tile = chunk->chunk->tiles + x * CHUNK_WIDTH + y;
+            if(!i){
+                tileSet(tile,TILE_WATER);
+                ((TileWater*)tile->data)->amount = 0.3f;
+                continue;
+            }
             tileSet(tile,TILE_AIR);
             TileAir* air = tile->data;
             air->gasses[GAS_BREATH].amount = 0.3f;
@@ -349,10 +370,12 @@ void tileTickPeriodic(int x,int y){
             }
         } break;
         case TILE_FARM:{
-            if(!tile->plant || tile->plant_growth >= FARM_GROWN)
+            if(!tile->plant || tile->plant_growth >= FARM_GROWN || !tile->farm_dirt)
                 break;
-            if(mathRandom() % 0x10 == 0)
-                tile->plant_growth = FARM_GROWN;
+            if(mathRandom() % 0x10 == 0){
+                tile->plant_growth += 1;
+                tile->farm_dirt -= 1;
+            }
         } break;
     }
 }
