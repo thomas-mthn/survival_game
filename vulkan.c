@@ -353,8 +353,8 @@ void vulkanInit(void){
     vkCreateDevice(devices[0],&di,0,&device);
     vkGetDeviceQueue(device,0,0,&queue);
     
-    FileContent quad_vert_file = storageFileRead(&g_arena_frame,"shader/quad_vert.spv");
-    FileContent quad_frag_file = storageFileRead(&g_arena_frame,"shader/quad_frag.spv");
+    FileContent quad_vert_file = storageFileRead(&g_arena_frame,"shader/spir-v/quad_vert.spv");
+    FileContent quad_frag_file = storageFileRead(&g_arena_frame,"shader/spir-v/quad_frag.spv");
     
     VkShaderModuleCreateInfo quad_vert_info = {
         .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
@@ -480,6 +480,19 @@ static void drawCall(void){
     vertex_counter = 0;
     vertex_pointer = 0;
     vkCmdEndRendering(command_buffer);
+
+    VkImageMemoryBarrier b = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+        .oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+        .srcQueueFamilyIndex = ~0,
+        .dstQueueFamilyIndex = ~0,
+        .image = images[image_index],
+        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 },
+    };
+    vkCmdPipelineBarrier(command_buffer,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,0,0,0,1,&b);
+    
     vkEndCommandBuffer(command_buffer);
     VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,

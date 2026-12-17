@@ -111,6 +111,7 @@ static float camera_zoom = 10;
 
 static Item item_hold;
 static Item inventory[10] = {
+#if 1
     {.count = 0xFF,.type = TILE_FARM},
     {.count = 0xFF,.type = TILE_PLANT},
     {.count = 0xFF,.type = TILE_DIRT},
@@ -118,6 +119,7 @@ static Item inventory[10] = {
     {.count = 0xFF,.type = TILE_CHEST},
     {.count = 0xFF,.type = TILE_LIGHT},
     {.count = 1,.type = ITEM_TORCH,.activated = true},
+#endif
 };
 
 #define INVENTORY_POSITION_X 0.15f
@@ -125,7 +127,7 @@ static Item inventory[10] = {
 
 #define INVENTORY_OFFSET 0.15f
 
-#define INVENTORY_HOLD_POS {-0.44f,-0.686}
+#define INVENTORY_HOLD_POS {0.64f,0.313f}
 
 static Vector2 cursor_position;
 
@@ -376,6 +378,29 @@ static void renderInventorySlot(Item* slot,Vector2 position,bool hover){
     guiString((Vector2){position.x - 0.042f,position.y + 0.055f},number,0.03f,(Color){1.0f,1.0f,1.0f},0.06f);
 }
 
+static void renderInventorySlotCenter(Item* slot,Vector2 position,bool hover){
+    Color frame_color = slot->activated ? (Color){0.2f,0.8f,0.2f} : (Color){0.2f,0.2f,0.2f};
+    if(hover && intersectRectanglePoint(position,renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
+        frame_color.r += 0.2f;
+        frame_color.g += 0.2f;
+        frame_color.b += 0.2f;
+    }
+    position = renderAspectratioTransform(position);
+    renderFrame(position,(Vector2){0.06f,0.06f},frame_color,0.005f);
+    renderSquare(position,0.05f,(Color){0});
+    
+    if(!slot->count)
+        return;
+
+    renderItem(slot,position,false);
+
+    if(slot->count == 1)
+        return;
+    
+    String number = stringNumberToString(&g_arena_frame,slot->count);
+    renderString((Vector2){position.x - 0.042f,position.y + 0.055f},number,0.03f,(Color){1.0f,1.0f,1.0f},0.06f);
+}
+
 typedef enum{
     MENU_NONE,
     MENU_CRAFT,
@@ -395,20 +420,42 @@ static CraftingRecipy crafting_recipies[] = {
     {.cost = {{.type = TILE_METAL,.count = 4}},.result = {.type = TILE_GENERATOR_GAS,.count = 1}},
     {.cost = {{.type = TILE_METAL,.count = 1}},.result = {.type = ITEM_POWER_WIRE,.count = 1}},
     {.cost = {{.type = TILE_METAL,.count = 2}},.result = {.type = ITEM_BUCKET,.count = 1}},
+    {.cost = {{.type = TILE_METAL,.count = 2}},.result = {.type = TILE_CHEST,.count = 1}},
     {.cost = {{.type = TILE_DIRT,.count = 2}},.result = {.type = TILE_FARM,.count = 1}},
     {.cost = {{.type = TILE_COAL,.count = 2}},.result = {.type = ITEM_TORCH,.count = 1}},
 };
 
+static struct{
+    bool exist;
+    Item item;
+    Item* from;
+} item_held;
+
 bool inventoryAdd(Item item){
     for(int i = 0;i < countof(inventory);i++){
         Item* slot = inventory + i;
-        if(slot->type == item.type || !slot->count){
-            *slot = item;
-            slot->count += 1;
-            return true;
-        }
+        if(slot->type != item.type)
+            continue;
+        slot->count += item.count;
+        return true;
+    }
+    for(int i = 0;i < countof(inventory);i++){
+        Item* slot = inventory + i;
+        if(slot->count)
+            continue;
+        *slot = item;
+        return true;
     }
     return false;
+}
+
+static void inventoryMove(Item* slot){
+    if(item_held.item.type == slot->type){
+        slot->count += item_held.item.count;
+        return;
+    }
+    *item_held.from = *slot;
+    *slot = item_held.item;
 }
 
 static struct{
@@ -418,20 +465,14 @@ static struct{
 
 static Tile* tile_clicked;
 
-static struct{
-    bool exist;
-    Item item;
-    Item* from;
-} item_held;
-
 static void mouseLeftClick(void){
     switch(menu_state){
         case MENU_CRAFT:{
             CraftingRecipy recipy;
             int recipy_index = countof(crafting_recipies);
             while(recipy_index--){
-                float offset = recipy_index * 0.2f - countof(crafting_recipies) * 0.05f;
-                if(intersectRectanglePoint((Vector2){0,offset},(Vector2){0.32f,0.09f},cursor_position)){
+                float offset = recipy_index * 0.2f - (countof(crafting_recipies) - 1) * 0.1f;
+                if(intersectRectanglePoint(renderAspectratioTransform((Vector2){0,offset}),renderAspectratioTransform((Vector2){0.32f,0.09f}),cursor_position)){
                     recipy = crafting_recipies[recipy_index];
                     goto purchase;
                 }
@@ -442,6 +483,13 @@ static void mouseLeftClick(void){
                 Item* slot = inventory + i;
                 if(!slot->count)
                     continue;
+                if(slot->type == recipy.cost[0].type){
+                    int n_pay = mathMin(recipy.cost[0].count,slot->count);
+                    recipy.cost[0].count -= n_pay;
+                }
+            }
+            Item* slot = &item_hold;
+            if(slot->count){
                 if(slot->type == recipy.cost[0].type){
                     int n_pay = mathMin(recipy.cost[0].count,slot->count);
                     recipy.cost[0].count -= n_pay;
@@ -460,9 +508,19 @@ static void mouseLeftClick(void){
                     slot->count -= n_pay;
                 }
             }
+            slot = &item_hold;
+            if(slot->count){
+                if(slot->type == recipy.cost[0].type){
+                    int n_pay = mathMin(recipy.cost[0].count,slot->count);
+                    recipy.cost[0].count -= n_pay;
+                    slot->count -= n_pay;
+                }
+            }
+            
             inventoryAdd(recipy.result);
         } break;
         case MENU_NONE:{
+            
             for(int i = countof(inventory);i--;){
                 Item* slot = inventory + i;
                 float offset = i * INVENTORY_OFFSET;
@@ -497,6 +555,7 @@ static void mouseLeftClick(void){
                         }
                     } break;
                 }
+                break;
             }
             Vector2 position = renderPositionTransform(cursor_position);
             Tile* tile = tileGet(position.x,position.y);
@@ -672,6 +731,7 @@ static void mouseLeftClick(void){
                                     if(tile->farm_dirt + 0x10 > FARM_DIRT_MAX)
                                         break;
                                     tile->farm_dirt += 0x10;
+                                    item_hold.count -= 1;
                                 } break;
                             }
                         } break;
@@ -873,7 +933,7 @@ int main(void){
                         } break;
                         case MOUSE_SCROLL_DOWN:{
                             camera_zoom *= 1.1f;
-                            camera_zoom = mathMin(camera_zoom,300);
+                            camera_zoom = mathMin(camera_zoom,100);
                         } break;
                         case MOUSE_SCROLL_UP:{
                             camera_zoom *= 0.9f;
@@ -893,15 +953,13 @@ int main(void){
                             for(int i = countof(inventory);i--;){
                                 Item* slot = inventory + i;
                                 float offset = i * INVENTORY_OFFSET;
-                                if(!intersectRectanglePoint((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y},(Vector2){0.06f,0.06f},cursor_position))
+                                if(!intersectRectanglePoint(guiTransform((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y}),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
                                     continue;
-                                *item_held.from = *slot;
-                                *slot = item_held.item;
+                                inventoryMove(slot);
                                 goto item_moved;
                             }
-                            if(intersectRectanglePoint((Vector2)INVENTORY_HOLD_POS,(Vector2){0.06f,0.06f},cursor_position)){
-                                *item_held.from = item_hold;
-                                 item_hold = item_held.item;
+                            if(intersectRectanglePoint(guiTransform((Vector2)INVENTORY_HOLD_POS),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
+                                inventoryMove(&item_hold);
                                 goto item_moved;
                             }
                             if(tile_clicked){
@@ -911,10 +969,9 @@ int main(void){
                                         for(int i = 0x10;i--;){
                                             int x = i / 4;
                                             int y = i % 4;
-                                            if(!intersectRectanglePoint((Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f},(Vector2){0.06f,0.06f},cursor_position))
+                                            if(!intersectRectanglePoint(renderAspectratioTransform((Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f}),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
                                                 continue;
-                                            *item_held.from = chest->item[i];
-                                            chest->item[i] = item_held.item;
+                                            inventoryMove(chest->item + i);
                                             goto item_moved;
                                         }
                                     } break;
@@ -1228,11 +1285,9 @@ int main(void){
                         } break;
                     }
                 }
-                if(tile->type != TILE_AIR && tile->type != TILE_WATER){
-                    float* health = tileHealthGet(tile);
-                    if(*health < 1 - MATH_EPSILON)
-                        renderValueBar(tile_pos,tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.8f,0.3f,0.3f},*health);
-                }
+                float* health = tileHealthGet(tile);
+                if(health && *health < 1 - MATH_EPSILON)
+                    renderValueBar(tile_pos,tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.8f,0.3f,0.3f},*health);
 
                 switch(tile->type){
                     case TILE_FARM:{
@@ -1303,8 +1358,9 @@ int main(void){
                     } break;
                     case TILE_PLANT:{
                         if(tile->grow){
-                            Vector2 position = {0.8f,0.2f};
-                            renderValueBar(tile_pos,tileSizeTransform(position),(Color){0.3f,0.3f,0.8f},tile->grow);
+                            Vector2 size = {0.8f,0.2f};
+                            Vector2 position = tilePositionTransform((Vector2){x + 0.5f,y + 0.8f});
+                            renderValueBar(position,tileSizeTransform(size),(Color){0.3f,0.3f,0.8f},tile->grow);
                         }
                     } break;
                 }
@@ -1357,7 +1413,10 @@ int main(void){
         }
 
         renderInventorySlot(&item_hold,(Vector2)INVENTORY_HOLD_POS,true);
-
+        if(item_hold.type != TILE_NONE){
+            String name = item_hold.type < TILE_ESIZE ? g_tile_names[item_hold.tile_type] : g_item_names[item_hold.item_type - TILE_ESIZE];
+            guiString((Vector2){(Vector2)INVENTORY_HOLD_POS.x + 0.11f,(Vector2)INVENTORY_HOLD_POS.y},name,0.05f,(Color){1,1,1},0.05f);
+        }
         if(tile_clicked){
             switch(tile_clicked->type){
                 case TILE_CHEST:{
@@ -1365,7 +1424,7 @@ int main(void){
                     for(int i = 0x10;i--;){
                         int x = i / 4;
                         int y = i % 4;
-                        renderInventorySlot(chest->item + i,(Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f},true);
+                        renderInventorySlotCenter(chest->item + i,(Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f},true);
                     }
                 } break;
             }
@@ -1379,18 +1438,18 @@ int main(void){
                         CraftingRecipy* recipy = crafting_recipies + i;
                         float offset = i * 0.2f - (countof(crafting_recipies) - 1) * 0.1f;
                         Color b_color = {0.2f,0.2f,0.2f};
-                        if(intersectRectanglePoint((Vector2){0,offset},(Vector2){0.32f,0.09f},cursor_position)){
+                        if(intersectRectanglePoint(renderAspectratioTransform((Vector2){0,offset}),renderAspectratioTransform((Vector2){0.32f,0.09f}),cursor_position)){
                             b_color.r = 0.4f;
                             b_color.g = 0.4f;
                             b_color.b = 0.4f;
                         }
-                        renderFrame((Vector2){0,offset},(Vector2){0.32f,0.09f},b_color,0.005f);
-                        renderInventorySlot(recipy->cost + 0,(Vector2){-0.2f,offset},false);
-                        renderInventorySlot(recipy->cost + 1,(Vector2){-0.05f,offset},false);
-                        renderChar((Vector2){0.1f,0.0f + offset},'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f);
-                        renderInventorySlot(&recipy->result,(Vector2){0.2f,offset},false);
+                        renderFrame(renderAspectratioTransform((Vector2){0,offset}),(Vector2){0.32f,0.09f},b_color,0.005f);
+                        renderInventorySlotCenter(recipy->cost + 0,(Vector2){-0.2f,offset},false);
+                        renderInventorySlotCenter(recipy->cost + 1,(Vector2){-0.05f,offset},false);
+                        renderChar(renderAspectratioTransform((Vector2){0.1f,0.0f + offset}),'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f);
+                        renderInventorySlotCenter(&recipy->result,(Vector2){0.2f,offset},false);
                     }
-                    renderString((Vector2){-0.27f,(countof(crafting_recipies) - 1) * 0.1f + 0.115f},(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                    renderString(renderAspectratioTransform((Vector2){-0.27f,(countof(crafting_recipies) - 1) * 0.1f + 0.115f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
                 } break;
                 case MENU_PAUSE:{
                 

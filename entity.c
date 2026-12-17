@@ -56,6 +56,7 @@ static void nodeInsert(EntityTreeNode* tree,EntityBase* base){
                 return;
             }
         }
+        ASSERT(node_size.x < MATH_EPSILON || node_size.y < MATH_EPSILON);
         node->leaf = false;
         EntityTreeNode* insert[] = {
             memoryArenaAllocateZero(&g_arena_frame,sizeof **insert),
@@ -170,7 +171,7 @@ void entityTick(void){
                     int y = entity->base.position.y + g_neighbours[i].y;
                     TileType current_type = tileGet(x,y)->type;
                     TileStatic* tile_s = g_tile_static + current_type;
-                    if(tile_s->unbreakable || current_type == TILE_NEST)
+                    if(current_type != TILE_AIR && current_type != TILE_SOLID)
                         continue;
                     float tile_weigths[TILE_ESIZE] = {0};
                     for(TileType j = TILE_ESIZE;j--;){
@@ -288,10 +289,10 @@ void entityTick(void){
                     break;
                 }
                 Vector2 direction = vector2Direction(entity->base.position,entity->destination);
-                direction.x *= 0.001f;
-                direction.y *= 0.001f;
-                entity->velocity.x += direction.x;
-                entity->velocity.y += direction.y;
+                direction.x *= 0.04f;
+                direction.y *= 0.04f;
+                entity->velocity.x += direction.x * g_time.frame_delta;
+                entity->velocity.y += direction.y * g_time.frame_delta;
             } break;
         }
 #endif

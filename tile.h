@@ -2,6 +2,7 @@
 #define TILE_H
 
 #include "langext.h"
+#include "string.h"
 
 structure(Color){
     float r,g,b;
@@ -15,26 +16,18 @@ structure(PowerGrid);
 #define FARM_DIRT_MAX 0x40
 #define FARM_GROWN 0x10
 
+#define TILE_LIST \
+    X(NONE) X(AIR) X(SOLID) X(GENERATOR_GAS) \
+        X(COMBUSTION) X(COAL) X(METAL) X(PLANT) \
+        X(POWER_POLE) X(LIGHT) X(NEST) X(BEE_WALL) \
+        X(GEYSER) X(WATER) X(PUMP) X(FARM) X(DIRT) \
+        X(CHEST)
+
 typedef enum{
-    TILE_NONE,
-    TILE_AIR,
-    TILE_SOLID,
-    TILE_GENERATOR_GAS,
-    TILE_COMBUSTION,
-    TILE_COAL,
-    TILE_METAL,
-    TILE_PLANT,
-    TILE_POWER_POLE,
-    TILE_LIGHT,
-    TILE_NEST,
-    TILE_BEE_WALL,
-    TILE_GEYSER,
-    TILE_WATER,
-    TILE_PUMP,
-    TILE_FARM,
-    TILE_DIRT,
-    TILE_CHEST,
-    TILE_ESIZE,
+#define X(name) TILE_##name,
+    TILE_LIST
+#undef X
+    TILE_ESIZE
 } TileType;
 
 typedef enum{
@@ -49,12 +42,15 @@ structure(Gas){
     float flow[4];
 };
 
+#define ITEM_LIST \
+    X(POWER_WIRE) X(TORCH) X(BERRY) X(PIPE) \
+        X(BUCKET) 
+
 typedef enum{
-    ITEM_POWER_WIRE = TILE_ESIZE,
-    ITEM_TORCH,
-    ITEM_BERRY,
-    ITEM_PIPE,
-    ITEM_BUCKET,
+    ITEM_NONE = TILE_ESIZE - 1,
+#define X(name) ITEM_##name,
+    ITEM_LIST
+#undef X
 } ItemType;
 
 structure(Item){
@@ -150,6 +146,8 @@ void tileSet(Tile* tile,TileType type);
 void tileTick(int x,int y);
 void tileTickPeriodic(int x,int y);
 
+extern String g_tile_names[];
+extern String g_item_names[];
 extern TileStatic g_tile_static[];
 
 #endif

@@ -4,6 +4,18 @@
 #include "math.h"
 #include "entity.h"
 
+String g_tile_names[] = {
+#define X(name) STRING_LITERAL(#name),
+    TILE_LIST
+#undef X
+};
+
+String g_item_names[] = {
+#define X(name) STRING_LITERAL(#name),
+    ITEM_LIST
+#undef X
+};
+
 #define RULES_ADD(...) .rules   = (Rule[]){__VA_ARGS__},\
                        .n_rule = countof(((Rule[]){__VA_ARGS__}))
 
@@ -21,7 +33,8 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         },
         .rule_bee = {
             .base_weight = 1.0f,
-        }
+        },
+        .unbreakable = true,
     },
     [TILE_SOLID] = {
         .color = {0.3f,0.3f,0.3f},
@@ -91,7 +104,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .color = {0.5f,0.3f,0.15f},
         .rule_bee = {
             .base_weight = 1.0f,
-            RULES_ADD({.tile_type = TILE_AIR,.weight = 4.0f}),
+            RULES_ADD({.tile_type = TILE_AIR,.weight = 4.0f},{.tile_type = TILE_BEE_WALL,.weight = 0.0f}),
         }
     },
     [TILE_WATER] = {
@@ -193,10 +206,9 @@ TileType tileChooseTile(float* weights){
 }
 
 float* tileHealthGet(Tile* tile){
+    if(g_tile_static[tile->type].unbreakable)
+        return 0;
     switch(tile->type){
-        case TILE_AIR:{
-            return 0;
-        } break;
         case TILE_CHEST:{
             return &((TileChest*)tile->data)->health;
         } break;
@@ -233,13 +245,16 @@ bool tileDamage(int x,int y,float damage){
     *health -= damage * g_time.frame_delta;
     if(*health >= 0)
         return false;
-    EntityItem* item = memoryAllocateZero(sizeof *item);
-    item->item.type = tile->type;
-    item->position.x = x + 0.5f;
-    item->position.y = y + 0.5f;
+    if(tile->type != TILE_SOLID){
+        EntityItem* item = memoryAllocateZero(sizeof *item);
+        item->item.type = tile->type;
+        item->item.count = 1;
+        item->position.x = x + 0.5f;
+        item->position.y = y + 0.5f;
                             
-    item->next = g_entity_items;
-    g_entity_items = item;
+        item->next = g_entity_items;
+        g_entity_items = item;
+    }
 
     tileSet(tile,TILE_AIR);
     return true;
@@ -345,14 +360,18 @@ void tileTickPeriodic(int x,int y){
             tile->spawner_cooldown -= 1;
             if(tile->spawner_cooldown > 0)
                 break;
+            
             tile->spawner_cooldown = 0x10;
             for(int i = countof(g_neighbours);i--;){
                 Tile* neighbour = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
                 if(neighbour->type != TILE_AIR)
                     continue;
+                Vector2 spawn_position = {x + g_neighbours[i].x + 0.5f,y + g_neighbours[i].y + 0.5f};
+                if(entityQuery(spawn_position,1,ENTITY_BEE))
+                    continue;
                 EntityBee* bee = memoryAllocateZero(sizeof *bee);
                 bee->next = g_entity_bees;
-                bee->base.position = (Vector2){x + g_neighbours[i].x + 0.5f,y + g_neighbours[i].y + 0.5f};
+                bee->base.position = spawn_position;
                 g_entity_bees = bee;
                 break;
             }
