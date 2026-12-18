@@ -21,7 +21,7 @@ structure(PowerGrid);
         X(COMBUSTION) X(COAL) X(METAL) X(PLANT) \
         X(POWER_POLE) X(LIGHT) X(NEST) X(BEE_WALL) \
         X(GEYSER) X(WATER) X(PUMP) X(FARM) X(DIRT) \
-        X(CHEST)
+        X(CHEST) X(WALL) X(DOOR)
 
 typedef enum{
 #define X(name) TILE_##name,
@@ -60,11 +60,11 @@ structure(Item){
         ItemType item_type;
     };
     int count;
+    float durability;
     bool activated : 1;
 };
 
 structure(TileChest){
-    float health;
     Item item[0x10];
 };
 
@@ -78,7 +78,6 @@ structure(TileWater){
 };
 
 structure(TilePowerIO){
-    float health;
     float fuel;
     PowerGrid* grid;
 };
@@ -88,24 +87,19 @@ structure(Tile){
     float temperature;
     union{
         struct{
-            float health;
-            union{
-                //farm
-                struct{
-                    bool plant;
-                    int8 plant_growth;
-                    int8 farm_water;
-                    int8 farm_dirt;
-                };
-                //nest
-                int spawner_cooldown;
-                
-                float plant_matter;
-                float power_buffer;
-                //plant
-                float grow;
-            };
+            bool plant;
+            int8 plant_growth;
+            int8 farm_water;
+            int8 farm_dirt;
         };
+
+        int spawner_cooldown;
+                
+        float plant_matter;
+        float power_buffer;
+        //plant
+        float grow;
+            
         void* data;
     };
 };
@@ -137,14 +131,20 @@ structure(TileStatic){
 
 float tileNeighbourInfluence(TileType neighbour_type,RuleSet ruleset,float weight);
 TileType tileChooseTile(float* weights);
-float* tileHealthGet(Tile* tile);
 PowerGrid* tilePowerGridGet(Tile* tile);
 void tilePowerGridSet(Tile* tile,PowerGrid* grid);
-bool tileDamage(int x,int y,float damage);
-Tile* tileGet(int x,int y);
+
+Tile* tileGetInt(int x,int y);
+Tile* tileGetFloat(float x,float y);
+#define tileGet(X,Y) generic((X,Y),float: tileGetFloat,default:tileGetInt)(X,Y)
+
 void tileSet(Tile* tile,TileType type);
 void tileTick(int x,int y);
 void tileTickPeriodic(int x,int y);
+
+void chunkDeleteAll(void);
+
+String itemNameGet(int type);
 
 extern String g_tile_names[];
 extern String g_item_names[];

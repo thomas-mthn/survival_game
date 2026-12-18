@@ -55,7 +55,10 @@ void renderRectangle(Vector2 position,Vector2 size,Color color){
 }
 
 void renderTile(Vector2 position,float size,Color* lighting,BorderFlags border){
-    openglRectangleLightingDraw(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
+    if(g_settings.vulkan)
+        vulkanRectangleLightingDraw(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
+    else
+        openglRectangleLightingDraw(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
 }
 
 void renderChar(Vector2 position,char c,float scale,Color color,float thickness){
@@ -65,14 +68,20 @@ void renderChar(Vector2 position,char c,float scale,Color color,float thickness)
         uint8* coords = font_char->position[i];
         Vector2 coord_transform[] = {
             {
-                ((float)coords[1] / 0x100 - 0.5f) * scale + position.x,
-                -((float)coords[0] / 0x100 - 0.5f) * scale + position.y,
+                ((float)coords[1] / 0x100 - 0.5f) * scale,
+                -((float)coords[0] / 0x100 - 0.5f) * scale,
             },
             {
-                ((float)coords[3] / 0x100 - 0.5f) * scale + position.x,
-                -((float)coords[2] / 0x100 - 0.5f) * scale + position.y
+                ((float)coords[3] / 0x100 - 0.5f) * scale,
+                -((float)coords[2] / 0x100 - 0.5f) * scale
             }
         };
+        coord_transform[0] = renderAspectratioTransform(coord_transform[0]);
+        coord_transform[1] = renderAspectratioTransform(coord_transform[1]);
+        coord_transform[0].x += position.x;
+        coord_transform[0].y += position.y;
+        coord_transform[1].x += position.x;
+        coord_transform[1].y += position.y;
         renderSegment(coord_transform[0],coord_transform[1],thickness * scale,color);
     }
 }
@@ -91,7 +100,7 @@ void renderString(Vector2 position,String string,float scale,Color color,float t
             Vector2 c_pos = {position.x + offset * f_scale.x,position.y + down_offset * f_scale.y};
             renderChar(c_pos,string_char,scale,color,thickness);
         }
-        offset += g_vector_font[string_char].width;
+        offset += g_vector_font[string_char].width / g_surface.aspect_ratio.x;
     }
 }
 

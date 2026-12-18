@@ -61,6 +61,7 @@ structure(EntityBee){
     Vector2 velocity;
     BeeState state;
     Vector2 destination;
+    float progress;
     BeeMemory memory[0x100];
 };
 

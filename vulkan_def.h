@@ -181,11 +181,11 @@ structure(VkDeviceCreateInfo){
 };
 
 structure(VkShaderModuleCreateInfo){
-    VkStructureType sType;
-    void* pNext;
+    VkStructureType type;
+    void* next;
     int flags;
-    size_t codeSize;
-    uint32* pCode;
+    size_t code_size;
+    uint32* code;
 };
 
 typedef enum{
@@ -253,13 +253,13 @@ typedef struct VkSpecializationInfo {
 } VkSpecializationInfo;
 
 typedef struct VkPipelineShaderStageCreateInfo {
-    VkStructureType                     sType;
-    const void*                         pNext;
+    VkStructureType                     type;
+    const void*                         next;
     VkPipelineShaderStageCreateFlags    flags;
     VkShaderStageFlags               stage;
     void*                      module;
-    char*                         pName;
-    VkSpecializationInfo*         pSpecializationInfo;
+    char*                         name;
+    VkSpecializationInfo*         specialization_info;
 } VkPipelineShaderStageCreateInfo;
 
 typedef enum VkVertexInputRate {
@@ -461,14 +461,14 @@ typedef enum{
     VK_FORMAT_ASTC_12x12_SRGB_BLOCK = 184,
 } VkFormat;
 
-typedef struct VkVertexInputAttributeDescription {
+structure(VkVertexInputAttributeDescription){
     uint32    location;
     uint32    binding;
     VkFormat    format;
     uint32    offset;
-} VkVertexInputAttributeDescription;
+};
 
-typedef struct VkPipelineVertexInputStateCreateInfo {
+structure(VkPipelineVertexInputStateCreateInfo){
     VkStructureType                             sType;
     const void*                                 pNext;
     int       flags;
@@ -476,7 +476,7 @@ typedef struct VkPipelineVertexInputStateCreateInfo {
     VkVertexInputBindingDescription*      pVertexBindingDescriptions;
     uint32                                    vertexAttributeDescriptionCount;
     VkVertexInputAttributeDescription*    pVertexAttributeDescriptions;
-} VkPipelineVertexInputStateCreateInfo;
+};
 
 typedef enum{
     VK_PRIMITIVE_TOPOLOGY_POINT_LIST = 0,
@@ -492,13 +492,13 @@ typedef enum{
     VK_PRIMITIVE_TOPOLOGY_PATCH_LIST = 10,
 } VkPrimitiveTopology;
 
-typedef struct VkPipelineInputAssemblyStateCreateInfo {
+structure(VkPipelineInputAssemblyStateCreateInfo){
     VkStructureType                            sType;
     void*                                pNext;
     int    flags;
     VkPrimitiveTopology                        topology;
     VkBool32                                   primitiveRestartEnable;
-} VkPipelineInputAssemblyStateCreateInfo;
+};
 
 structure(VkViewport){
     float x;
@@ -1148,16 +1148,16 @@ typedef union{
 } VkClearValue;
 
 structure(VkRenderingAttachmentInfo){
-    VkStructureType          sType;
-    const void*              pNext;
-    void*              imageView;
-    VkImageLayout            imageLayout;
-    VkResolveModeFlagBits    resolveMode;
-    void*              resolveImageView;
-    VkImageLayout            resolveImageLayout;
-    VkAttachmentLoadOp       loadOp;
-    VkAttachmentStoreOp      storeOp;
-    VkClearValue             clearValue;
+    VkStructureType          type;
+    const void*              next;
+    void*              image_view;
+    VkImageLayout            image_layout;
+    VkResolveModeFlagBits    resolve_mode;
+    void*              resolve_image_view;
+    VkImageLayout            resolve_image_layout;
+    VkAttachmentLoadOp       load_op;
+    VkAttachmentStoreOp      store_op;
+    VkClearValue             clear_value;
 };
 
 typedef enum{

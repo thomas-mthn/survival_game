@@ -18,6 +18,8 @@ Surface g_surface = {
 };
 
 MemoryArena g_arena_frame = {.min_capacity = 0x100000};
+MemoryArena g_arena_world;
+AllocatorFreeList g_allocator_world;
 
 typedef enum{
     KEY_ESCAPE = 9,
@@ -65,7 +67,7 @@ bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1
 }
 
 Settings g_settings = {
-    .lighting = false,
+    .lighting = true,
     .vsync = true,
     .vulkan = true,
 };
@@ -119,6 +121,7 @@ static Item inventory[10] = {
     {.count = 0xFF,.type = TILE_CHEST},
     {.count = 0xFF,.type = TILE_LIGHT},
     {.count = 1,.type = ITEM_TORCH,.activated = true},
+    {.count = 0xFF,.type = TILE_METAL},
 #endif
 };
 
@@ -174,8 +177,8 @@ static Ray rayInit(Vector2 position,Vector2 direction){
 	ray.side.x = (direction.x < 0 ? fract_pos.x : 1 - fract_pos.x) * ray.delta.x;
 	ray.side.y = (direction.y < 0 ? fract_pos.y : 1 - fract_pos.y) * ray.delta.y;
 
-	ray.square_pos.x = ray.pos.x;
-	ray.square_pos.y = ray.pos.y;
+	ray.square_pos.x = mathFloor(ray.pos.x);
+	ray.square_pos.y = mathFloor(ray.pos.y);
 
     ray.square_side = 0;
     
@@ -227,10 +230,10 @@ void physicsTick(Vector2* position,Vector2* velocity,float size){
     bool friction[2] = {0};
     bool water[2] = {0};
     
-    int x_min = position->x - size;
-    int x_max = position->x + size;
-    int y_min = position->y - size;
-    int y_max = position->y + size;
+    int x_min = mathFloor(position->x - size);
+    int x_max = mathFloor(position->x + size);
+    int y_min = mathFloor(position->y - size);
+    int y_max = mathFloor(position->y + size);
     
     for(int x = x_min;x <= x_max;x++){
         for(int y = y_min;y <= y_max;y++){
@@ -256,10 +259,10 @@ void physicsTick(Vector2* position,Vector2* velocity,float size){
     }
     
     position->x += velocity->x * g_time.frame_delta;
-    x_min = position->x - size;
-    x_max = position->x + size;
-    y_min = position->y - size;
-    y_max = position->y + size;
+    x_min = mathFloor(position->x - size);
+    x_max = mathFloor(position->x + size);
+    y_min = mathFloor(position->y - size);
+    y_max = mathFloor(position->y + size);
         
     for(int x = x_min;x <= x_max;x++){
         for(int y = y_min;y <= y_max;y++){
@@ -279,10 +282,10 @@ void physicsTick(Vector2* position,Vector2* velocity,float size){
     }
  collision_0:
     position->y += velocity->y * g_time.frame_delta;
-    x_min = position->x - size;
-    x_max = position->x + size;
-    y_min = position->y - size;
-    y_max = position->y + size;
+    x_min = mathFloor(position->x - size);
+    x_max = mathFloor(position->x + size);
+    y_min = mathFloor(position->y - size);
+    y_max = mathFloor(position->y + size);
         
     for(int x = x_min;x <= x_max;x++){
         for(int y = y_min;y <= y_max;y++){
@@ -415,6 +418,10 @@ structure(CraftingRecipy){
     Item result;
 };
 
+#define N_PAGE_RECIPY 4
+
+static int crafting_menu_page;
+
 static CraftingRecipy crafting_recipies[] = {
     {.cost = {{.type = TILE_METAL,.count = 4}},.result = {.type = TILE_COMBUSTION,.count = 1}},
     {.cost = {{.type = TILE_METAL,.count = 4}},.result = {.type = TILE_GENERATOR_GAS,.count = 1}},
@@ -423,6 +430,8 @@ static CraftingRecipy crafting_recipies[] = {
     {.cost = {{.type = TILE_METAL,.count = 2}},.result = {.type = TILE_CHEST,.count = 1}},
     {.cost = {{.type = TILE_DIRT,.count = 2}},.result = {.type = TILE_FARM,.count = 1}},
     {.cost = {{.type = TILE_COAL,.count = 2}},.result = {.type = ITEM_TORCH,.count = 1}},
+    {.cost = {{.type = TILE_METAL,.count = 2}},.result = {.type = TILE_WALL,.count = 1}},
+    {.cost = {{.type = TILE_METAL,.count = 4}},.result = {.type = TILE_DOOR,.count = 1}},
 };
 
 static struct{
@@ -465,6 +474,26 @@ static struct{
 
 static Tile* tile_clicked;
 
+static bool craftingCraftable(CraftingRecipy recipy){
+    for(int i = countof(inventory);i--;){
+        Item* slot = inventory + i;
+        if(!slot->count)
+            continue;
+        if(slot->type == recipy.cost[0].type){
+            int n_pay = mathMin(recipy.cost[0].count,slot->count);
+            recipy.cost[0].count -= n_pay;
+        }
+    }
+    Item* slot = &item_hold;
+    if(slot->count){
+        if(slot->type == recipy.cost[0].type){
+            int n_pay = mathMin(recipy.cost[0].count,slot->count);
+            recipy.cost[0].count -= n_pay;
+        }
+    }
+    return !recipy.cost[0].count  && !recipy.cost[1].count;
+}
+
 static void mouseLeftClick(void){
     switch(menu_state){
         case MENU_CRAFT:{
@@ -479,23 +508,7 @@ static void mouseLeftClick(void){
             }
             break;
         purchase:
-            for(int i = countof(inventory);i--;){
-                Item* slot = inventory + i;
-                if(!slot->count)
-                    continue;
-                if(slot->type == recipy.cost[0].type){
-                    int n_pay = mathMin(recipy.cost[0].count,slot->count);
-                    recipy.cost[0].count -= n_pay;
-                }
-            }
-            Item* slot = &item_hold;
-            if(slot->count){
-                if(slot->type == recipy.cost[0].type){
-                    int n_pay = mathMin(recipy.cost[0].count,slot->count);
-                    recipy.cost[0].count -= n_pay;
-                }
-            }
-            if(recipy.cost[0].count || recipy.cost[1].count)
+            if(!craftingCraftable(recipy))
                 break;
             recipy = crafting_recipies[recipy_index];
             for(int i = countof(inventory);i--;){
@@ -508,7 +521,7 @@ static void mouseLeftClick(void){
                     slot->count -= n_pay;
                 }
             }
-            slot = &item_hold;
+            Item* slot = &item_hold;
             if(slot->count){
                 if(slot->type == recipy.cost[0].type){
                     int n_pay = mathMin(recipy.cost[0].count,slot->count);
@@ -520,7 +533,6 @@ static void mouseLeftClick(void){
             inventoryAdd(recipy.result);
         } break;
         case MENU_NONE:{
-            
             for(int i = countof(inventory);i--;){
                 Item* slot = inventory + i;
                 float offset = i * INVENTORY_OFFSET;
@@ -537,6 +549,7 @@ static void mouseLeftClick(void){
                 item_held.item = item_hold;
                 item_held.from = &item_hold;
                 item_hold.count = 0;
+                break;
             }
             if(tile_clicked){
                 switch(tile_clicked->type){
@@ -545,12 +558,12 @@ static void mouseLeftClick(void){
                         for(int i = 0x10;i--;){
                             int x = i / 4;
                             int y = i % 4;
-                            if(!intersectRectanglePoint(guiTransform((Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f}),guiTransform((Vector2){0.06f,0.06f}),cursor_position))
+                            if(!intersectRectanglePoint(renderAspectratioTransform((Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f}),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
                                 continue;
                             item_held.exist = true;
                             item_held.item = chest->item[i];
                             item_held.from = chest->item + i;
-                            item_hold.count = 0;
+                            chest->item[i].count = 0;
                             break;
                         }
                     } break;
@@ -569,6 +582,13 @@ static void mouseLeftClick(void){
                 break;
 
             switch(item_hold.type){
+                case ITEM_BERRY:{
+                    float satisfaction = 0.2f;
+                    if(g_player.food + satisfaction > 1)
+                        break;
+                    g_player.food += satisfaction;
+                    item_hold.count -= 1;
+                } break;
                 case ITEM_TORCH:{
                     item_hold.activated ^= true;
                 } break;
@@ -644,7 +664,7 @@ static void mouseLeftClick(void){
                         connection->tile_desination = tile;
                         connection->tile_source = source;
                         connection->source = wire_block1.position;
-                        connection->destination = (Vector2i){position.x,position.y};
+                        connection->destination = (Vector2i){mathFloor(position.x),mathFloor(position.y)};
                         connection->next = grid_append->connection_list;
                         grid_append->connection_list = connection;
 
@@ -758,7 +778,6 @@ static void mouseLeftClick(void){
                             if(item_hold.type >= TILE_ESIZE)
                                 break;
                             tileSet(tile,item_hold.type);
-                            *tileHealthGet(tile) = 1;
                             item_hold.count -= 1;
                         } break;
                     }
@@ -780,15 +799,36 @@ static void inputMouseSet(Key button,bool value){
     g_key[button / 8] = g_key[button / 8] & ~(1 << button % 8) | value << button % 8;
 }
 
-static bool lightLineOfSight(Vector2 position_1,Vector2 position_2){
+static bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2){
     Vector2 dir = vector2Direction(position_1,position_2);
-    Vector2 begin_pos = {position_1.x + dir.x * MATH_EPSILON,position_1.y + dir.y * MATH_EPSILON};
+    Vector2 begin_pos = {position_1.x,position_1.y};
+
+    begin_pos.x += dir.x * MATH_EPSILON;
+    begin_pos.y += dir.y * MATH_EPSILON;
+
     Ray ray = rayInit(begin_pos,dir);
     
-    int n_it = mathAbs(position_2.x - ray.square_pos.x) + mathAbs(position_2.y - ray.square_pos.y);
+    int n_it = mathAbs(mathFloor(position_2.x) - ray.square_pos.x) + mathAbs(mathFloor(position_2.y) - ray.square_pos.y);
     for(int j = n_it;j--;){
-        if(ray.square_pos.x == (int)position_1.x && ray.square_pos.y == (int)position_1.y)
+        Tile* tile = tileGet(ray.square_pos.x,ray.square_pos.y);
+        if(tile->type != TILE_AIR)
+            return false;
+        rayIterate(&ray);
+    }
+    return true;
+}
+
+static bool lineOfSight(Vector2 position_1,Vector2 position_2){
+    Vector2 dir = vector2Direction(position_1,position_2);
+    Vector2 begin_pos = {position_1.x,position_1.y};
+    Ray ray = rayInit(begin_pos,dir);
+    
+    int n_it = mathAbs(mathFloor(position_2.x) - ray.square_pos.x) + mathAbs(mathFloor(position_2.y) - ray.square_pos.y);
+    for(int j = n_it;j--;){
+        if(ray.square_pos.x == mathFloor(position_1.x) && ray.square_pos.y == mathFloor(position_1.y)){
+            rayIterate(&ray);
             continue;
+        }
         Tile* tile = tileGet(ray.square_pos.x,ray.square_pos.y);
         if(tile->type != TILE_AIR)
             return false;
@@ -848,7 +888,7 @@ static KeyTranslate keyTranslate(Key key){
 }
 
 #define COMMAND_LIST \
-    X(LIGHTING) X(VSYNC) X(RDBACKEND)
+    X(LIGHTING) X(VSYNC) X(RDBACKEND) X(SPAWN)
 
 typedef enum{
 #define X(name) COMMAND_##name,
@@ -868,7 +908,7 @@ static Color lightingApply(Color color,Vector2 position){
     Color lighting = {0};
     for(Light* light = light_list;light;light = light->next){
         Tile* tile = tileGet(light->position.x,light->position.y);
-        if(!lightLineOfSight(position,light->position))
+        if(!tileLineOfSightCorner(position,light->position))
             continue;
         float strength = mathReciprocal((vector2DistanceSquare(position,light->position) + 1));
 
@@ -1003,6 +1043,12 @@ int main(void){
                                             if(!stringCompareSizeInsensitive(command,commands[i]))
                                                 continue;
                                             switch(i){
+                                                case COMMAND_SPAWN:{
+                                                    EntityBee* bee = memoryAllocateZero(sizeof *bee);
+                                                    bee->next = g_entity_bees;
+                                                    bee->base.position = g_player.position;
+                                                    g_entity_bees = bee;
+                                                } break;
                                                 case COMMAND_RDBACKEND:{
                                                     g_settings.vulkan ^= true;
                                                 } break;
@@ -1012,7 +1058,8 @@ int main(void){
                                                 case COMMAND_VSYNC:{
                                                     g_settings.vsync ^= true;
                                                     PRINT_VAR(g_settings.vsync);
-                                                    openglVerticalSync();
+                                                    if(!g_settings.vulkan)
+                                                        openglVerticalSync();
                                                 } break;
                                             }
                                             ConsoleContent* content = memoryArenaAllocate(&console.arena,sizeof *content);
@@ -1035,6 +1082,19 @@ int main(void){
                         }
                     }
                     switch(event.xkey.keycode){
+                        case KEY_DOWN:{
+                            if(menu_state != MENU_CRAFT)
+                                break;
+                            crafting_menu_page += 1;
+                            crafting_menu_page %= countof(crafting_recipies) / N_PAGE_RECIPY + 1;
+                        } break;
+                        case KEY_UP:{
+                            if(menu_state != MENU_CRAFT)
+                                break;
+                            crafting_menu_page -= 1;
+                            if(crafting_menu_page < 0)
+                                crafting_menu_page = countof(crafting_recipies) / N_PAGE_RECIPY;
+                        } break;
                         case KEY_OEM_7:{
                             menu_state = MENU_CONSOLE;
                         } break;
@@ -1097,6 +1157,7 @@ int main(void){
         
         for(int x = g_player.position.x - SIM_SIZE;x < g_player.position.x + SIM_SIZE;x++){
             for(int y = g_player.position.y - SIM_SIZE;y < g_player.position.y + SIM_SIZE;y++){
+
                 Tile* tile = tileGet(x,y);
                 if(tile->type != TILE_AIR)
                     continue;
@@ -1183,18 +1244,20 @@ int main(void){
         }
 
         Tile* g_player_tile = tileGet(g_player.position.x,g_player.position.y);
-        TileAir* air = g_player_tile->data;
-        g_player.gas -= 0.0002f;
-        float inhale = 0.0004f;
-        inhale = mathMin(inhale - (g_player.gas + inhale - 1.0f),inhale);
-        inhale = mathMin(air->gasses[GAS_BREATH].amount,inhale);
-        g_player.gas += inhale;
-        air->gasses[GAS_BREATH].amount -= inhale;
-        air->gasses[GAS_PLANT].amount += inhale;
+        if(g_player_tile->type == TILE_AIR){
+            TileAir* air = g_player_tile->data;
+            g_player.gas -= 0.0002f;
+            float inhale = 0.0004f;
+            inhale = mathMin(inhale - (g_player.gas + inhale - 1.0f),inhale);
+            inhale = mathMin(air->gasses[GAS_BREATH].amount,inhale);
+            g_player.gas += inhale;
+            air->gasses[GAS_BREATH].amount -= inhale;
+            air->gasses[GAS_PLANT].amount += inhale;
         
-        if(g_player.gas < 0){
-            g_player.health -= -g_player.gas;
-            g_player.gas = 0;
+            if(g_player.gas < 0){
+                g_player.health -= -g_player.gas;
+                g_player.gas = 0;
+            }
         }
         
         physicsTick(&g_player.position,&g_player.velocity,PLAYER_SIZE);
@@ -1211,8 +1274,33 @@ int main(void){
 
             if(keyDown(KEY_RBUTTON)){
                 Vector2 map_pos = renderPositionTransform(cursor_position);
-                tileDamage(map_pos.x,map_pos.y,0.05f);
+                float dist = vector2DistanceSquare(map_pos,g_player.position);
+                if(dist < 8 && lineOfSight(map_pos,g_player.position)){
+                    Tile* tile = tileGet(map_pos.x,map_pos.y);
+                    if(tile->type != TILE_SOLID){
+                        EntityItem* item = memoryAllocateZero(sizeof *item);
+                        item->item.type = tile->type;
+                        item->item.count = 1;
+                        item->position.x = mathFloor(map_pos.x) + 0.5f;
+                        item->position.y = mathFloor(map_pos.y) + 0.5f;
+                            
+                        item->next = g_entity_items;
+                        g_entity_items = item;
+                    }
+                    tileSet(tile,TILE_AIR);
+                }
             }
+        }
+
+        g_player.food -= 0.00005f * g_time.frame_delta;
+        if(g_player.food < 0){
+            chunkDeleteAll();
+            memoryArenaFree(&g_arena_world);
+            allocatorFreeListFreeAll(&g_allocator_world);
+            g_player.food = 1;
+            g_player.gas = 1;
+            g_player.health = 1;
+            g_player.position = (Vector2){-(int)(CHUNK_WIDTH / 2),-(int)(CHUNK_WIDTH / 2)};
         }
 
         if(item_hold.item_type == ITEM_TORCH && item_hold.activated){
@@ -1235,6 +1323,14 @@ int main(void){
                 break;
             }
         }
+
+        for(int i = countof(inventory);i--;){
+            Item* item = inventory + i;
+            if(item->item_type == ITEM_TORCH && item->activated)
+                item->durability -= 0.001f;
+        }
+        if(item_hold.item_type == ITEM_TORCH && item_hold.activated)
+            item_hold.durability -= 0.001f;        
 
         //rendering
         int x_min = g_player.position.x - camera_zoom * g_surface.aspect_ratio.x;
@@ -1265,8 +1361,14 @@ int main(void){
                 
                     BorderFlags border = 0;
                     if(tile->type != TILE_AIR){
-                        for(int i = countof(g_neighbours);i--;)
-                            border |= (tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y)->type == TILE_AIR) << i;
+                        for(int i = 9;i--;){
+                            if(i == 9 / 2)
+                                continue;
+                            int tx = x + i / 3 - 1;
+                            int ty = y + i % 3 - 1;
+                            int index = i < 9 / 2 ? i : i - 1;
+                            border |= (tileGet(tx,ty)->type == TILE_AIR) << index;
+                        }
                     }
                     renderTile(tile_pos,tileSizeTransform(1),lighting,border);
                 }
@@ -1285,9 +1387,6 @@ int main(void){
                         } break;
                     }
                 }
-                float* health = tileHealthGet(tile);
-                if(health && *health < 1 - MATH_EPSILON)
-                    renderValueBar(tile_pos,tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.8f,0.3f,0.3f},*health);
 
                 switch(tile->type){
                     case TILE_FARM:{
@@ -1329,10 +1428,12 @@ int main(void){
                     case TILE_AIR:{
                         switch(overlay){
                             case OVERLAY_GAS:{
+                                TileAir* air = tile->data;
                                 Color color = gas_static[GAS_BREATH].color;
                                 renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.r * air->gasses[GAS_BREATH].amount,color.g * air->gasses[GAS_BREATH].amount,color.b * air->gasses[GAS_BREATH].amount});
                             } break;
                             case OVERLAY_PLANT_GAS:{
+                                TileAir* air = tile->data;
                                 Color color = gas_static[GAS_PLANT].color;
                                 renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.b * air->gasses[GAS_PLANT].amount,color.g * air->gasses[GAS_PLANT].amount,color.b * air->gasses[GAS_PLANT].amount});
                             } break;
@@ -1413,10 +1514,10 @@ int main(void){
         }
 
         renderInventorySlot(&item_hold,(Vector2)INVENTORY_HOLD_POS,true);
-        if(item_hold.type != TILE_NONE){
-            String name = item_hold.type < TILE_ESIZE ? g_tile_names[item_hold.tile_type] : g_item_names[item_hold.item_type - TILE_ESIZE];
-            guiString((Vector2){(Vector2)INVENTORY_HOLD_POS.x + 0.11f,(Vector2)INVENTORY_HOLD_POS.y},name,0.05f,(Color){1,1,1},0.05f);
-        }
+        
+        if(item_hold.type != TILE_NONE)
+            guiString((Vector2){(Vector2)INVENTORY_HOLD_POS.x + 0.11f,(Vector2)INVENTORY_HOLD_POS.y},itemNameGet(item_hold.type),0.05f,(Color){1,1,1},0.05f);
+        
         if(tile_clicked){
             switch(tile_clicked->type){
                 case TILE_CHEST:{
@@ -1432,37 +1533,46 @@ int main(void){
         else{
             switch(menu_state){
                 case MENU_CRAFT:{
-                    renderFrame((Vector2){0},(Vector2){0.4,0.1f * countof(crafting_recipies) + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f);
-                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,0.1f * countof(crafting_recipies) - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f});
-                    for(int i = countof(crafting_recipies);i--;){
-                        CraftingRecipy* recipy = crafting_recipies + i;
-                        float offset = i * 0.2f - (countof(crafting_recipies) - 1) * 0.1f;
-                        Color b_color = {0.2f,0.2f,0.2f};
+                    float box_size = 0.25f;
+                    
+                    renderFrame((Vector2){0},(Vector2){0.4,box_size / 2 * N_PAGE_RECIPY + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f);
+                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,box_size / 2 * N_PAGE_RECIPY  - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f});
+                    for(int i = N_PAGE_RECIPY;i--;){
+                        int index = i + crafting_menu_page * N_PAGE_RECIPY;
+                        if(index >= countof(crafting_recipies))
+                           continue;
+                        CraftingRecipy* recipy = crafting_recipies + index;
+                        float offset = i * box_size - (N_PAGE_RECIPY - 1) * box_size / 2;
+                        offset = -offset;
+                        Color b_color = craftingCraftable(*recipy) ? (Color){0.2f,0.6f,0.2f} : (Color){0.2f,0.2f,0.2f};
                         if(intersectRectanglePoint(renderAspectratioTransform((Vector2){0,offset}),renderAspectratioTransform((Vector2){0.32f,0.09f}),cursor_position)){
-                            b_color.r = 0.4f;
-                            b_color.g = 0.4f;
-                            b_color.b = 0.4f;
+                            b_color.r += 0.2f;
+                            b_color.g += 0.2f;
+                            b_color.b += 0.2f;
                         }
                         renderFrame(renderAspectratioTransform((Vector2){0,offset}),(Vector2){0.32f,0.09f},b_color,0.005f);
                         renderInventorySlotCenter(recipy->cost + 0,(Vector2){-0.2f,offset},false);
                         renderInventorySlotCenter(recipy->cost + 1,(Vector2){-0.05f,offset},false);
                         renderChar(renderAspectratioTransform((Vector2){0.1f,0.0f + offset}),'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f);
                         renderInventorySlotCenter(&recipy->result,(Vector2){0.2f,offset},false);
+                        renderString(renderAspectratioTransform((Vector2){-0.28f,offset + 0.11f}),itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f);
                     }
-                    renderString(renderAspectratioTransform((Vector2){-0.27f,(countof(crafting_recipies) - 1) * 0.1f + 0.115f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                    renderString(renderAspectratioTransform((Vector2){-0.27f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
                 } break;
                 case MENU_PAUSE:{
-                
+                    
                 } break;
                 case MENU_CONSOLE:{
+                    renderRectangle((Vector2){0},(Vector2){0.5f,0.5f},(Color){0.2f,0.2f,0.2f});
                     String command = (String){
                         .data = console.buffer,
                         .size = console.index - console.buffer
                     };
-                    renderString((Vector2){0},command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
-                    float offset = 0.1f;
+                    float offset = -0.45f;
+                    renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                    offset += 0.1f;
                     for(ConsoleContent* content = console.content;content;content = content->next){
-                        renderString((Vector2){0,offset},content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                        renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
                         offset += 0.07f;
                         if(offset > 0.9f)
                             break;

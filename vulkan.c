@@ -14,7 +14,7 @@ static int (*vkCreateDevice)(void* physical_device,VkDeviceCreateInfo* pCreateIn
 static int (*vkCreateInstance)(VkInstanceCreateInfo* info,void* allocator,void* instance);
 static int (*vkCreateXlibSurfaceKHR)(void* instance,VkXlibSurfaceCreateInfoKHR* pCreateInfo,void* pAllocator,void* pSurface);
 static int (*vkEnumeratePhysicalDevices)(void* instance,uint32*  pPhysicalDeviceCount,void* pPhysicalDevices);
-static int (*vkCreateShaderModule)(void* device,VkShaderModuleCreateInfo* pCreateInfo,void* pAllocator,void** pShaderModule);
+static int (*vkCreateShaderModule)(void* device,VkShaderModuleCreateInfo* create_info,void* allocator,void** shader_module);
 static int (*vkCreatePipelineLayout)(void* device,VkPipelineLayoutCreateInfo* pCreateInfo,void* pAllocator,void** pPipelineLayout);
 static int (*vkCreateGraphicsPipelines)(void* device,void* pipeline_cache,uint32 create_info_countc,VkGraphicsPipelineCreateInfo* create_info,void* allocator,void** pipelines);
 static int (*vkGetPhysicalDeviceSurfaceFormatsKHR)(void* physical_device,void* surface,uint32* format_count,VkSurfaceFormatKHR* surface_formats);
@@ -49,6 +49,8 @@ static void (*vkCmdEndRendering)(void* command_buffer);
 static int (*vkCreateImageView)(void* device,VkImageViewCreateInfo* create_info,void* allocater,void** view);
 static int (*vkResetCommandBuffer)(void* command_buffer,VkCommandBufferResetFlags flags);
 static int (*vkDeviceWaitIdle)(void* device);
+static void (*vkCmdSetScissor)(void* command_buffer,uint32 first_scissor,uint32 n_scissor,VkRect2D* scissors);
+static void (*vkCmdSetViewport)(void* command_buffer,uint32 first_viewport,uint32 n_viewport,VkViewport* viewports);
 
 static void (*vkDestroyPipeline)(void* device,void* pipeline,void* allocator);
 static void (*vkDestroySwapchainKHR)(void* device,void* swapchain,void* allocator);
@@ -63,7 +65,6 @@ static void* render_finished;
 static void* fence;
 static void* command_buffer;
 static void* pipeline_layout;
-static void* pipeline;
 static void* vertex_buffer_handle;
 static VkSurfaceCapabilitiesKHR capabilities;
 static VkSurfaceFormatKHR format;
@@ -91,6 +92,35 @@ structure(VertexTile){
     float color_3[3];
     float color_4[3];
     int border;
+};
+
+structure(Pipeline){
+    void* handle;
+    void* vertex_shader;
+    void* fragment_shader;
+    int n_attribute;
+    VkVertexInputAttributeDescription* attributes;
+};
+
+static Pipeline quad = {
+    .n_attribute = 2,
+    .attributes = (VkVertexInputAttributeDescription[]){
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,   offsetof(Vertex,position) },
+        { 1,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,color) },
+    },
+};
+
+static Pipeline tile = {
+    .n_attribute = 7,
+    .attributes = (VkVertexInputAttributeDescription[]){
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
+        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
+        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_1) },
+        { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
+        { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
+        { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
+        { 6,0,VK_FORMAT_R32_SINT,offsetof(VertexTile,border ) },
+    },
 };
 
 static void swapchainCreate(void){
@@ -133,36 +163,92 @@ static void* mapped;
 static uint32 image_index;
 static VkImageMemoryBarrier b;
 
+static bool frame_new = true;
+
 static void drawBegin(void){
     if(vkAcquireNextImageKHR(device,swapchain,UINT64_MAX,acquired,fence,&image_index))
         return;
     vkWaitForFences(device,1,&fence,true,UINT64_MAX);
     vkResetFences(device,1,&fence);
+
+    VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO
+    };
+    vkBeginCommandBuffer(command_buffer,&begin);
+    VkRenderingAttachmentInfo attachment = {
+        .type = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .image_view = views[image_index],
+        .image_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .load_op = frame_new ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+        .store_op = VK_ATTACHMENT_STORE_OP_STORE,
+        .clear_value.color.float32 = { 0,0,0,1 },
+    };
+    frame_new = false;
+    VkRenderingInfo rendering_info = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea.extent = {.height = g_surface.pixel_size.y,.width = g_surface.pixel_size.x},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &attachment,
+    };
+    vkCmdBeginRendering(command_buffer,&rendering_info);
+    vkCmdSetScissor(command_buffer,0,1,&(VkRect2D){.extent = {g_surface.pixel_size.x,g_surface.pixel_size.y}});
+    vkCmdSetViewport(command_buffer,0,1,&(VkViewport){0,g_surface.pixel_size.y,g_surface.pixel_size.x,-g_surface.pixel_size.y,0,1});
 }
 
-static void* quad_vert;
-static void* quad_frag;
-
-static VkPipelineShaderStageCreateInfo stages[2] = {
-    {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-        .stage = VK_SHADER_STAGE_VERTEX_BIT,
-        .pName = "main"
-    },
-    {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-        .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-        .pName = "main"
-    },
-};
-
-static void pipelineCreate(void){
-    VkVertexInputAttributeDescription attr[] = {
-        { 0,0,VK_FORMAT_R32G32_SFLOAT,   offsetof(Vertex,position) },
-        { 1,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(Vertex,color) },
-    };
-    VkVertexInputBindingDescription bind = { 0,sizeof(Vertex),VK_VERTEX_INPUT_RATE_VERTEX };
+static void shaderCompile(Pipeline* pipeline,String vertex,String fragment){
+    String v_s = STRING_LITERAL("shader/spir-v/");
+    String f_s = STRING_LITERAL("shader/spir-v/");
     
+    v_s = stringConcat(&g_arena_frame,stringConcat(&g_arena_frame,v_s,vertex),(String)STRING_LITERAL(".spv"));
+    f_s = stringConcat(&g_arena_frame,stringConcat(&g_arena_frame,f_s,fragment),(String)STRING_LITERAL(".spv"));
+    
+    FileContent vert_file = storageFileRead(&g_arena_frame,v_s.data);
+    FileContent frag_file = storageFileRead(&g_arena_frame,f_s.data);
+
+    if(!vert_file.content){
+        print((String)STRING_LITERAL("cannot find shader: "));
+        print(vertex);
+    }
+    
+    if(!frag_file.content){
+        print((String)STRING_LITERAL("cannot find shader: "));
+        print(fragment);
+    }
+    
+    VkShaderModuleCreateInfo vert_info = {
+        .type = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .code_size = vert_file.size,
+        .code = vert_file.content,
+    };
+
+    VkShaderModuleCreateInfo frag_info = {
+        .type = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .code_size = frag_file.size,
+        .code = frag_file.content,
+    };
+    
+    vkCreateShaderModule(device,&vert_info,0,&pipeline->vertex_shader);
+    vkCreateShaderModule(device,&frag_info,0,&pipeline->fragment_shader);
+}
+
+static void pipelineCreate(Pipeline* pipeline,int vertex_memsize){
+    VkVertexInputBindingDescription bind = { 0,vertex_memsize,VK_VERTEX_INPUT_RATE_VERTEX};
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        {
+            .type = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_VERTEX_BIT,
+            .name = "main",
+            .module = pipeline->vertex_shader,
+        },
+        {
+            .type = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+            .name = "main",
+            .module = pipeline->fragment_shader,
+        },
+    };
+
     VkGraphicsPipelineCreateInfo graphics_info = {
         .type = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .next = &(VkPipelineRenderingCreateInfo){
@@ -176,8 +262,8 @@ static void pipelineCreate(void){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
             .vertexBindingDescriptionCount = 1,
             .pVertexBindingDescriptions = &bind,
-            .vertexAttributeDescriptionCount = 2,
-            .pVertexAttributeDescriptions = attr,
+            .vertexAttributeDescriptionCount = pipeline->n_attribute,
+            .pVertexAttributeDescriptions = pipeline->attributes,
         },
         .input_assembly_state = &(VkPipelineInputAssemblyStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -187,8 +273,6 @@ static void pipelineCreate(void){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
             .viewportCount = 1,
             .scissorCount = 1,
-            .pScissors = &(VkRect2D){.extent = {g_surface.pixel_size.x,g_surface.pixel_size.y}},
-            .pViewports = &(VkViewport){0,g_surface.pixel_size.y,g_surface.pixel_size.x,-g_surface.pixel_size.y,0,1},
         },
         .rasterization_state = &(VkPipelineRasterizationStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
@@ -203,10 +287,18 @@ static void pipelineCreate(void){
             .attachmentCount = 1,
             .pAttachments = &(VkPipelineColorBlendAttachmentState){ .colorWriteMask = 0xF }
         },
+        .dynamic_state = &(VkPipelineDynamicStateCreateInfo){
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+            .dynamicStateCount = 2,
+            .pDynamicStates = (VkDynamicState[]){
+                VK_DYNAMIC_STATE_VIEWPORT,
+                VK_DYNAMIC_STATE_SCISSOR,
+            },
+        },
         .layout = pipeline_layout
     };
-    vkDestroyPipeline(device,pipeline,0);
-    vkCreateGraphicsPipelines(device,0,1,&graphics_info,0,&pipeline);
+    vkDestroyPipeline(device,pipeline->handle,0);
+    vkCreateGraphicsPipelines(device,0,1,&graphics_info,0,&pipeline->handle);
 }
 
 void vulkanInit(void){
@@ -251,6 +343,8 @@ void vulkanInit(void){
         {.name = STRING_LITERAL("vkCmdEndRendering"),.fn_ptr = (funcptr_t*)&vkCmdEndRendering},
         {.name = STRING_LITERAL("vkCmdBeginRendering"),.fn_ptr = (funcptr_t*)&vkCmdBeginRendering},
         {.name = STRING_LITERAL("vkCmdDraw"),.fn_ptr = (funcptr_t*)&vkCmdDraw},
+        {.name = STRING_LITERAL("vkCmdSetScissor"),.fn_ptr = (funcptr_t*)&vkCmdSetScissor},
+        {.name = STRING_LITERAL("vkCmdSetViewport"),.fn_ptr = (funcptr_t*)&vkCmdSetViewport},
         
         {.name = STRING_LITERAL("vkCreateXlibSurfaceKHR"),.fn_ptr = (funcptr_t*)&vkCreateXlibSurfaceKHR},
         {.name = STRING_LITERAL("vkGetPhysicalDeviceSurfaceCapabilitiesKHR"),.fn_ptr = (funcptr_t*)&vkGetPhysicalDeviceSurfaceCapabilitiesKHR},
@@ -352,35 +446,12 @@ void vulkanInit(void){
     };
     vkCreateDevice(devices[0],&di,0,&device);
     vkGetDeviceQueue(device,0,0,&queue);
-    
-    FileContent quad_vert_file = storageFileRead(&g_arena_frame,"shader/spir-v/quad_vert.spv");
-    FileContent quad_frag_file = storageFileRead(&g_arena_frame,"shader/spir-v/quad_frag.spv");
-    
-    VkShaderModuleCreateInfo quad_vert_info = {
-        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = quad_vert_file.size,
-        .pCode = quad_vert_file.content,
-    };
-
-    VkShaderModuleCreateInfo quad_frag_info = {
-        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
-        .codeSize = quad_frag_file.size,
-        .pCode = quad_frag_file.content,
-    };
-    
-    vkCreateShaderModule(device,&quad_vert_info,0,&quad_vert);
-    vkCreateShaderModule(device,&quad_frag_info,0,&quad_frag);
-
-    stages[0].module = quad_vert;
-    stages[1].module = quad_frag;
 
     VkPipelineLayoutCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
     };
     
     vkCreatePipelineLayout(device,&pipeline_info,0,&pipeline_layout);
-
-    pipelineCreate();
     
     VkSurfaceFormatKHR list[64];
     uint32 n = countof(list);
@@ -392,12 +463,20 @@ void vulkanInit(void){
         format = list[i];
         break;
     }
+
+    shaderCompile(&quad,(String)STRING_LITERAL("quad_vert"),(String)STRING_LITERAL("quad_frag"));
+    shaderCompile(&tile,(String)STRING_LITERAL("tile_vert"),(String)STRING_LITERAL("tile_frag"));
+
+    pipelineCreate(&tile,sizeof(VertexTile));
+    pipelineCreate(&quad,sizeof(Vertex));
     
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[0],surface,&capabilities);
     
     VkSemaphoreCreateInfo semi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+#if 0
     vkCreateSemaphore(device,&semi,0,&acquired);
     vkCreateSemaphore(device,&semi,0,&render_finished);
+#endif
     
     VkFenceCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
     vkCreateFence(device,&fi,0,&fence);
@@ -417,11 +496,11 @@ void vulkanInit(void){
     vkAllocateCommandBuffers(device,&ai,&command_buffer);
     swapchainCreate();
 
-#define BUFFER_SIZE 0x100000
+    int buffer_size = 0x4000000;
     
     VkBufferCreateInfo bi = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = BUFFER_SIZE,
+        .size = buffer_size,
         .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
     };
 
@@ -446,40 +525,101 @@ void vulkanInit(void){
     drawBegin();
 }
 
-static bool frame_new = true;
-
 static int vertex_pointer;
 static int vertex_counter;
 
-static void drawCall(void){
-    VkCommandBufferBeginInfo begin = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO
-    };
-    vkBeginCommandBuffer(command_buffer,&begin);
-    vkCmdBindPipeline(command_buffer,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);
-    VkRenderingAttachmentInfo attachment = {
-        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .imageView = views[image_index],
-        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .loadOp = frame_new ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
-        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-        .clearValue.color.float32 = { 0,0,0,1 },
-    };
-    frame_new = false;
-    VkRenderingInfo rendering_info = {
-        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
-        .renderArea.extent = {.height = g_surface.pixel_size.y,.width = g_surface.pixel_size.x},
-        .layerCount = 1,
-        .colorAttachmentCount = 1,
-        .pColorAttachments = &attachment,
-    };
-    vkCmdBeginRendering(command_buffer,&rendering_info);
-    uint64 offset = 0;
-    vkCmdBindVertexBuffers(command_buffer,0,1,&vertex_buffer_handle,&offset);
+static uint64 vertex_buffer_offset;
+
+static void drawCall(Pipeline* pipeline){
+    vkCmdBindPipeline(command_buffer,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline->handle);
+    vkCmdBindVertexBuffers(command_buffer,0,1,&vertex_buffer_handle,&vertex_buffer_offset);
+    vertex_buffer_offset = vertex_pointer;
     vkCmdDraw(command_buffer,vertex_counter,1,0,0);
     vertex_counter = 0;
-    vertex_pointer = 0;
+}
+
+static Pipeline* current_pipeline = &quad;
+
+static void quadDraw(void* vertices,Pipeline* pipeline,int vertex_size){
+    if(pipeline != current_pipeline){
+        if(current_pipeline)
+            drawCall(current_pipeline);
+        current_pipeline = pipeline;
+    }
+    memoryCopy((char*)mapped + vertex_pointer,vertices,vertex_size * 6);
+    vertex_pointer += vertex_size * 6;
+    vertex_counter += 6;
+}
+
+void vulkanRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border){
+    int indices[] = {0,1,2,3,1,2};
+    VertexTile vertices[countof(indices)];
+    float positions[][2] = {
+        {position.x - size.x,position.y - size.y},
+        {position.x - size.x,position.y + size.y},
+        {position.x + size.x,position.y - size.y},
+        {position.x + size.x,position.y + size.y},
+    };
+    float uv[][2] = {
+        {0,0},
+        {0,1},
+        {1,0},
+        {1,1},
+    };
+    for(int i = countof(indices);i--;){
+        vertices[i] = (VertexTile){
+            .border = border,
+            .position = {positions[indices[i]][0],positions[indices[i]][1]},
+            .uv = {uv[indices[i]][0],uv[indices[i]][1]},
+            .color_1 = {color[0],color[1],color[2]},
+            .color_2 = {color[3],color[4],color[5]},
+            .color_3 = {color[6],color[7],color[8]},
+            .color_4 = {color[9],color[10],color[11]},
+        };
+    }
+    quadDraw(vertices,&tile,sizeof(VertexTile));
+}
+
+void vulkanRectangleDraw(Vector2 position,Vector2 size,float* color){
+    Vertex vertices[] = {
+        {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
+        {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
+        {position.x + size.x,position.y - size.y,color[0],color[1],color[2]},
+        {position.x + size.x,position.y + size.y,color[0],color[1],color[2]},
+        {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
+        {position.x + size.x,position.y - size.y,color[0],color[1],color[2]},
+    };
+    quadDraw(vertices,&quad,sizeof(Vertex));
+}
+
+void vulkanSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
+    Vector2 direction = vector2Direction(p1,p2);
+        
+    Vector2 quadd[] = {
+        vector2Add(p1,vector2MulS(vector2Rotate(direction,1.0f / 8 * 3),thickness)),
+        vector2Add(p1,vector2MulS(vector2Rotate(direction,1.0f / 8 * 5),thickness)),
+        vector2Add(p2,vector2MulS(vector2Rotate(direction,1.0f / 8 * 7),thickness)),
+        vector2Add(p2,vector2MulS(vector2Rotate(direction,1.0f / 8 * 1),thickness)),
+    };
+    Vertex vertices[6];
+    int indices[] = {0,1,2,2,3,0};
+    for(int i = countof(vertices);i--;){
+        vertices[i] = (Vertex){
+            .position = {quadd[indices[i]].x,quadd[indices[i]].y},
+            .color = {color[0],color[1],color[2]},
+        };
+    }
+    quadDraw(vertices,&quad,sizeof(Vertex));
+}
+
+void vulkanSwapBuffers(void){
+    if(current_pipeline)
+        drawCall(current_pipeline);
+    current_pipeline = 0;
+    vertex_buffer_offset = 0;
     vkCmdEndRendering(command_buffer);
+
+    vertex_pointer = 0;
 
     VkImageMemoryBarrier b = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
@@ -493,61 +633,16 @@ static void drawCall(void){
     };
     vkCmdPipelineBarrier(command_buffer,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,0,0,0,1,&b);
     
-    vkEndCommandBuffer(command_buffer);
     VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
         .commandBufferCount = 1,
         .pCommandBuffers = &command_buffer,
     };
-
+    vkEndCommandBuffer(command_buffer);
     vkQueueSubmit(queue,1,&submit,fence);
     vkWaitForFences(device,1,&fence,true,UINT64_MAX);
     vkResetFences(device,1,&fence);
-}
-
-static void quadDraw(Vertex* vertices){
-    for(int i = 6;i--;)
-        ((Vertex*)mapped)[i + vertex_counter] = vertices[i];
-    vertex_counter += 6;
-    vertex_pointer += sizeof(*vertices) * 6;
-    if(vertex_pointer > BUFFER_SIZE - sizeof(*vertices) * 6)
-        drawCall();
-}
-
-void vulkanRectangleDraw(Vector2 position,Vector2 size,float* color){
-    Vertex vertices[] = {
-        {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
-        {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
-        {position.x + size.x,position.y - size.y,color[0],color[1],color[2]},
-        {position.x + size.x,position.y + size.y,color[0],color[1],color[2]},
-        {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
-        {position.x + size.x,position.y - size.y,color[0],color[1],color[2]},
-    };
-    quadDraw(vertices);
-}
-
-void vulkanSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
-    Vector2 direction = vector2Direction(p1,p2);
-        
-    Vector2 quad[] = {
-        vector2Add(p1,vector2MulS(vector2Rotate(direction,1.0f / 8 * 3),thickness)),
-        vector2Add(p1,vector2MulS(vector2Rotate(direction,1.0f / 8 * 5),thickness)),
-        vector2Add(p2,vector2MulS(vector2Rotate(direction,1.0f / 8 * 7),thickness)),
-        vector2Add(p2,vector2MulS(vector2Rotate(direction,1.0f / 8 * 1),thickness)),
-    };
-    Vertex vertices[6];
-    int indices[] = {0,1,2,2,3,0};
-    for(int i = countof(vertices);i--;){
-        vertices[i] = (Vertex){
-            .position = {quad[indices[i]].x,quad[indices[i]].y},
-            .color = {color[0],color[1],color[2]},
-        };
-    }
-    quadDraw(vertices);
-}
-
-void vulkanSwapBuffers(void){
-    drawCall();
+    
     vkQueueWaitIdle(queue);
     VkPresentInfoKHR present = {
         .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
@@ -564,6 +659,19 @@ void vulkanSwapBuffers(void){
 
 void vulkanViewportSet(void){
     vkDeviceWaitIdle(device);
-    pipelineCreate();
+#if 0
+    pipelineCreate(&quad,sizeof(Vertex));
+    pipelineCreate(&tile,sizeof(VertexTile));
+#endif
+    //swapchainCreate();
+
+    // discard the half-recorded frame (the pool has the RESET_COMMAND_BUFFER bit)
+    vkResetCommandBuffer(command_buffer,0);
+    vertex_pointer = 0;
+    vertex_counter = 0;
+    current_pipeline = &quad;
+
+    //vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_deivce,surface,&capabilities);
     swapchainCreate();
+    drawBegin();
 }

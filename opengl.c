@@ -407,8 +407,6 @@ void openglSwapBuffers(void){
 }
 
 void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
-    if(g_settings.vulkan)
-        return;
     Vertex vertices[] = {
         {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
         {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
@@ -421,8 +419,6 @@ void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
 }
 
 void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border){
-    if(g_settings.vulkan)
-        return;
     int indices[] = {0,1,2,3,1,2};
     VertexTile vertices[countof(indices)];
     float positions[][2] = {
@@ -452,8 +448,6 @@ void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int 
 }
 
 void openglSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
-    if(g_settings.vulkan)
-        return;
     Vector2 direction = vector2Direction(p1,p2);
         
     Vector2 quad[] = {

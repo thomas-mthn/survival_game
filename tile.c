@@ -3,6 +3,7 @@
 #include "main.h"
 #include "math.h"
 #include "entity.h"
+#include "print.h"
 
 String g_tile_names[] = {
 #define X(name) STRING_LITERAL(#name),
@@ -15,6 +16,10 @@ String g_item_names[] = {
     ITEM_LIST
 #undef X
 };
+
+String itemNameGet(int type){    
+    return type < TILE_ESIZE ? g_tile_names[type] : g_item_names[type - TILE_ESIZE];
+}
 
 #define RULES_ADD(...) .rules   = (Rule[]){__VA_ARGS__},\
                        .n_rule = countof(((Rule[]){__VA_ARGS__}))
@@ -132,6 +137,12 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     [TILE_CHEST] = {
         .color = {0.3f,0.2f,0.07f},
     },
+    [TILE_WALL] = {
+        .color = {0.6f,0.2f,0.1f},
+    },
+    [TILE_DOOR] = {
+        .color = {0.4f,0.1f,0.05f},
+    },
 };
 
 structure(Chunk){
@@ -144,6 +155,10 @@ structure(ChunkHash){
 };
 
 static ChunkHash chunk_hashtable[0x1000];
+
+void chunkDeleteAll(void){
+    memoryZero(chunk_hashtable,sizeof(chunk_hashtable));
+}
 
 static void indexShuffle(int* arr,int size){
     for(int i = size - 1;i > 0;i--){
@@ -205,22 +220,6 @@ TileType tileChooseTile(float* weights){
     return TILE_NONE;
 }
 
-float* tileHealthGet(Tile* tile){
-    if(g_tile_static[tile->type].unbreakable)
-        return 0;
-    switch(tile->type){
-        case TILE_CHEST:{
-            return &((TileChest*)tile->data)->health;
-        } break;
-        default:{
-            TileStatic* tile_s = g_tile_static + tile->type;
-            if(tile_s->grid_io)
-                return &((TilePowerIO*)tile->data)->health;
-            return &tile->health;
-        } break;
-    }
-}
-
 PowerGrid* tilePowerGridGet(Tile* tile){
     switch(tile->type){
         default:{
@@ -237,40 +236,17 @@ void tilePowerGridSet(Tile* tile,PowerGrid* grid){
     }
 }
 
-bool tileDamage(int x,int y,float damage){
-    Tile* tile = tileGet(x,y);
-    float* health = tileHealthGet(tile);
-    if(!health)
-        return true;
-    *health -= damage * g_time.frame_delta;
-    if(*health >= 0)
-        return false;
-    if(tile->type != TILE_SOLID){
-        EntityItem* item = memoryAllocateZero(sizeof *item);
-        item->item.type = tile->type;
-        item->item.count = 1;
-        item->position.x = x + 0.5f;
-        item->position.y = y + 0.5f;
-                            
-        item->next = g_entity_items;
-        g_entity_items = item;
-    }
-
-    tileSet(tile,TILE_AIR);
-    return true;
-}
-
 void tileSet(Tile* tile,TileType type){
     if(tile->type == type)
         return;
     switch(tile->type){
         case TILE_AIR: case TILE_WATER:{
-            memoryFree(tile->data);
+            allocatorFreeListFree(&g_allocator_world,tile->data);
         } break;
         default:{
             TileStatic* tile_s = g_tile_static + tile->type;
             if(tile_s->grid_io)
-                memoryFree(tile->data);
+                allocatorFreeListFree(&g_allocator_world,tile->data);
         } break;
     }
     switch(type){
@@ -279,33 +255,33 @@ void tileSet(Tile* tile,TileType type){
             tile->plant_growth = 0;
         } break;
         case TILE_CHEST:{
-            tile->data = memoryAllocateZero(sizeof(TileChest));
+            tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileChest));
         } break;
         case TILE_WATER:{
-            tile->data = memoryAllocateZero(sizeof(TileWater));
+            tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileWater));
         } break;
         case TILE_AIR:{
-            tile->data = memoryAllocateZero(sizeof(TileAir));
+            tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileAir));
         } break;
         default:{
             TileStatic* tile_s = g_tile_static + type;
             if(tile_s->grid_io)
-                tile->data = memoryAllocateZero(sizeof(TilePowerIO));
+                tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TilePowerIO));
         } break;
     }
     tile->type = type;
 }
 
-Tile* tileGet(int x,int y){
+Tile* tileGetInt(int x,int y){
     unsigned chunk_hash = mathHash((x / CHUNK_WIDTH & 0x7FFF) << 16 | (y / CHUNK_WIDTH & 0x7FFF) | 0x8000);
     ChunkHash* chunk = chunkGet(chunk_hash);
     if(chunk->hash == chunk_hash)
         return chunk->chunk->tiles + ((x & CHUNK_WIDTH - 1) * CHUNK_WIDTH | y & CHUNK_WIDTH - 1);
     //chunk generation
     chunk->hash = chunk_hash;
-    chunk->chunk = virtualAllocate(sizeof *chunk->chunk);
-    int chunk_x = x & ~(CHUNK_WIDTH - 1);
-    int chunk_y = y & ~(CHUNK_WIDTH - 1);
+    chunk->chunk = memoryArenaAllocateZero(&g_arena_world,sizeof *chunk->chunk);
+    int chunk_x = (int)(x & ~(CHUNK_WIDTH - 1)) / (int)CHUNK_WIDTH;
+    int chunk_y = (int)(y & ~(CHUNK_WIDTH - 1)) / (int)CHUNK_WIDTH;
     static int indices[CHUNK_SIZE];
     for(int i = CHUNK_SIZE;i--;)
         indices[i] = i;
@@ -328,22 +304,14 @@ Tile* tileGet(int x,int y){
             tile_weigths[j] = weight;
         }
         tileSet(tile,tileChooseTile(tile_weigths));
-        float* health = tileHealthGet(tile);
-        if(health)
-            *health = 1;
     }
 #if 1
-    if(!chunk_x && !chunk_y){
+    if(chunk_x == 0 && chunk_y == 0){
         int spawn_air_size = 1 << 3;
         for(int i = spawn_air_size * spawn_air_size;i--;){
             int x = CHUNK_WIDTH / 2 - spawn_air_size / 2 + i / spawn_air_size;
             int y = CHUNK_WIDTH / 2 - spawn_air_size / 2 + i % spawn_air_size;
             Tile* tile = chunk->chunk->tiles + x * CHUNK_WIDTH + y;
-            if(!i){
-                tileSet(tile,TILE_WATER);
-                ((TileWater*)tile->data)->amount = 0.3f;
-                continue;
-            }
             tileSet(tile,TILE_AIR);
             TileAir* air = tile->data;
             air->gasses[GAS_BREATH].amount = 0.3f;
@@ -351,6 +319,10 @@ Tile* tileGet(int x,int y){
     }
 #endif
     return chunk->chunk->tiles + ((x & CHUNK_WIDTH - 1) * CHUNK_WIDTH | y & CHUNK_WIDTH - 1);
+}
+
+Tile* tileGetFloat(float x,float y){
+    return tileGetInt(mathFloor(x),mathFloor(y));
 }
 
 void tileTickPeriodic(int x,int y){

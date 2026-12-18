@@ -42,6 +42,8 @@ bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1
 
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;
+extern MemoryArena g_arena_world;
+extern AllocatorFreeList g_allocator_world;
 extern Settings g_settings;
 extern GameTime g_time;
 
