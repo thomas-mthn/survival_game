@@ -551,7 +551,7 @@ static void quadDraw(void* vertices,Pipeline* pipeline,int vertex_size){
     vertex_counter += 6;
 }
 
-void vulkanRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border){
+void vulkanRectangleLighting(Vector2 position,Vector2 size,float* color,int border){
     int indices[] = {0,1,2,3,1,2};
     VertexTile vertices[countof(indices)];
     float positions[][2] = {
@@ -580,7 +580,7 @@ void vulkanRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int 
     quadDraw(vertices,&tile,sizeof(VertexTile));
 }
 
-void vulkanRectangleDraw(Vector2 position,Vector2 size,float* color){
+void vulkanRectangle(Vector2 position,Vector2 size,float* color){
     Vertex vertices[] = {
         {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
         {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
@@ -592,7 +592,7 @@ void vulkanRectangleDraw(Vector2 position,Vector2 size,float* color){
     quadDraw(vertices,&quad,sizeof(Vertex));
 }
 
-void vulkanSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
+void vulkanSegment(Vector2 p1,Vector2 p2,float thickness,float* color){
     Vector2 direction = vector2Direction(p1,p2);
         
     Vector2 quadd[] = {

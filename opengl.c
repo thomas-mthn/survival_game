@@ -406,7 +406,7 @@ void openglSwapBuffers(void){
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
-void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
+void openglRectangle(Vector2 position,Vector2 size,float* color){
     Vertex vertices[] = {
         {position.x - size.x,position.y - size.y,color[0],color[1],color[2]},
         {position.x - size.x,position.y + size.y,color[0],color[1],color[2]},
@@ -418,7 +418,7 @@ void openglRectangleDraw(Vector2 position,Vector2 size,float* color){
     quadDraw(vertices);
 }
 
-void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border){
+void openglRectangleLighting(Vector2 position,Vector2 size,float* color,int border){
     int indices[] = {0,1,2,3,1,2};
     VertexTile vertices[countof(indices)];
     float positions[][2] = {
@@ -447,7 +447,7 @@ void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int 
     tileDraw(vertices);
 }
 
-void openglSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color){
+void openglSegment(Vector2 p1,Vector2 p2,float thickness,float* color){
     Vector2 direction = vector2Direction(p1,p2);
         
     Vector2 quad[] = {

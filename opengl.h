@@ -8,8 +8,8 @@ void openglSwapBuffers(void);
 void openglViewportSet(int width,int height);
 void openglVerticalSync(void);
 
-void openglRectangleDraw(Vector2 position,Vector2 size,float* color);
-void openglRectangleLightingDraw(Vector2 position,Vector2 size,float* color,int border);
-void openglSegmentDraw(Vector2 p1,Vector2 p2,float thickness,float* color);
+void openglRectangle(Vector2 position,Vector2 size,float* color);
+void openglRectangleLighting(Vector2 position,Vector2 size,float* color,int border);
+void openglSegment(Vector2 p1,Vector2 p2,float thickness,float* color);
 
 #endif

@@ -143,6 +143,8 @@ void tileTick(int x,int y);
 void tileTickPeriodic(int x,int y);
 
 void chunkDeleteAll(void);
+void chunkSerialize(void);
+void chunkDeserialize(char* data,int length);
 
 String itemNameGet(int type);
 

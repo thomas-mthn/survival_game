@@ -39,6 +39,7 @@ Vector2 tilePositionTransform(Vector2 position);
 void physicsTick(Vector2* position,Vector2* velocity,float size);
 bool inventoryAdd(Item item);
 bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1_size,float square2_size);
+unsigned randomSeed(void);
 
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;
@@ -46,6 +47,7 @@ extern MemoryArena g_arena_world;
 extern AllocatorFreeList g_allocator_world;
 extern Settings g_settings;
 extern GameTime g_time;
+extern unsigned g_random_seed;
 
 static Vector2i g_neighbours[] = {
     { 1,0},

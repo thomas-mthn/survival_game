@@ -208,10 +208,10 @@ static Vector2 tileSizeTransformVector2(Vector2 size){
 #define tileSizeTransform(X) generic((X),Vector2: tileSizeTransformVector2, default: tileSizeTransformFloat)(X)
 
 Vector2 tilePositionTransform(Vector2 position){
-    return renderAspectratioTransform((Vector2){
+    return (Vector2){
         (position.x - g_player.position.x) / camera_zoom,
         (position.y - g_player.position.y) / camera_zoom
-    });
+    };
 }
 
 static Vector2 renderPositionTransform(Vector2 position){
@@ -319,89 +319,52 @@ static float gasPressure(Tile* tile){
     return pressure;
 }
 
-static void renderSquarePoly(Vector2 position,float size,Color color,bool gui){
-    if(gui)
-        guiSquare(position,size,color);
-    else
-        renderSquare(position,size,color);
-}
-
-static void renderCharPoly(Vector2 position,char c,float scale,Color color,float thickness,bool gui){
-    if(gui)
-        guiChar(position,c,scale,color,thickness);
-    else
-        renderChar(position,c,scale,color,thickness);
-}
-
-static void renderItem(Item* item,Vector2 position,bool gui){
+static void renderItem(Item* item,Vector2 position,bool gui,RenderTransformation transformation){
     if(item->type < TILE_ESIZE){
-        renderSquarePoly(position,0.025f,g_tile_static[item->type].color,gui);
+        renderSquare(position,0.025f,g_tile_static[item->type].color,transformation);
     }
     else{
         switch(item->item_type){
             case ITEM_BUCKET:{
-                renderCharPoly((Vector2){position.x + 0.01f,position.y},'U',0.05f,(Color){0.7f,0.7f,0.7f},0.05f,gui);
+                renderChar((Vector2){position.x + 0.01f,position.y},'U',0.05f,(Color){0.7f,0.7f,0.7f},0.05f,transformation);
                 if(item->activated)
-                    renderSquarePoly((Vector2){position.x - 0.003f,position.y},0.01f,(Color){0.1f,0.3f,0.8f},gui);
+                    renderSquare((Vector2){position.x - 0.003f,position.y},0.01f,(Color){0.1f,0.3f,0.8f},transformation);
             } break;
             case ITEM_BERRY:{
-                renderCharPoly((Vector2){position.x + 0.01f,position.y},'O',0.05f,(Color){0.6f,0.2f,0.8f},0.05f,gui);
+                renderChar((Vector2){position.x + 0.01f,position.y},'O',0.05f,(Color){0.6f,0.2f,0.8f},0.05f,transformation);
             } break;
             case ITEM_POWER_WIRE:{
-                renderCharPoly((Vector2){position.x + 0.01f,position.y},'/',0.05f,(Color){0.7f,0.4f,0.2f},0.05f,gui);
+                renderChar((Vector2){position.x + 0.01f,position.y},'/',0.05f,(Color){0.7f,0.4f,0.2f},0.05f,transformation);
             } break;
             case ITEM_TORCH:{
-                renderCharPoly((Vector2){position.x + 0.01f,position.y},'/',0.05f,(Color){0.5f,0.4f,0.1f},0.05f,gui);
-                renderCharPoly((Vector2){position.x + 0.019f,position.y + 0.02f},'#',0.03f,(Color){0.9f,0.9f,0.1f},0.05f,gui);
-                renderCharPoly((Vector2){position.x + 0.021f,position.y + 0.024f},'#',0.03f,(Color){0.9f,0.4f,0.1f},0.05f,gui);
+                renderChar((Vector2){position.x + 0.01f,position.y},'/',0.05f,(Color){0.5f,0.4f,0.1f},0.05f,transformation);
+                renderChar((Vector2){position.x + 0.019f,position.y + 0.02f},'#',0.03f,(Color){0.9f,0.9f,0.1f},0.05f,transformation);
+                renderChar((Vector2){position.x + 0.021f,position.y + 0.024f},'#',0.03f,(Color){0.9f,0.4f,0.1f},0.05f,transformation);
             } break;
         }
     }
 }
 
-static void renderInventorySlot(Item* slot,Vector2 position,bool hover){
+static void renderInventorySlot(Item* slot,Vector2 position,bool hover,RenderTransformation transformation){
     Color frame_color = slot->activated ? (Color){0.2f,0.8f,0.2f} : (Color){0.2f,0.2f,0.2f};
-    if(hover && intersectRectanglePoint(guiTransform(position),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
+    if(hover && intersectRectanglePoint(renderTransform(position,transformation),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
         frame_color.r += 0.2f;
         frame_color.g += 0.2f;
         frame_color.b += 0.2f;
     }
-    guiFrame(position,(Vector2){0.06f,0.06f},frame_color,0.005f);
-    guiSquare(position,0.05f,(Color){0});
+    renderFrame(position,(Vector2){0.06f,0.06f},frame_color,0.005f,transformation);
+    renderSquare(position,0.05f,(Color){0},transformation);
     
     if(!slot->count)
         return;
 
-    renderItem(slot,position,true);
+    renderItem(slot,position,true,transformation);
 
     if(slot->count == 1)
         return;
     
     String number = stringNumberToString(&g_arena_frame,slot->count);
-    guiString((Vector2){position.x - 0.042f,position.y + 0.055f},number,0.03f,(Color){1.0f,1.0f,1.0f},0.06f);
-}
-
-static void renderInventorySlotCenter(Item* slot,Vector2 position,bool hover){
-    Color frame_color = slot->activated ? (Color){0.2f,0.8f,0.2f} : (Color){0.2f,0.2f,0.2f};
-    if(hover && intersectRectanglePoint(position,renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
-        frame_color.r += 0.2f;
-        frame_color.g += 0.2f;
-        frame_color.b += 0.2f;
-    }
-    position = renderAspectratioTransform(position);
-    renderFrame(position,(Vector2){0.06f,0.06f},frame_color,0.005f);
-    renderSquare(position,0.05f,(Color){0});
-    
-    if(!slot->count)
-        return;
-
-    renderItem(slot,position,false);
-
-    if(slot->count == 1)
-        return;
-    
-    String number = stringNumberToString(&g_arena_frame,slot->count);
-    renderString((Vector2){position.x - 0.042f,position.y + 0.055f},number,0.03f,(Color){1.0f,1.0f,1.0f},0.06f);
+    renderString((Vector2){position.x - 0.042f,position.y + 0.055f},number,0.03f,(Color){1.0f,1.0f,1.0f},0.06f,transformation);
 }
 
 typedef enum{
@@ -536,7 +499,7 @@ static void mouseLeftClick(void){
             for(int i = countof(inventory);i--;){
                 Item* slot = inventory + i;
                 float offset = i * INVENTORY_OFFSET;
-                if(!intersectRectanglePoint(guiTransform((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y}),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
+                if(!intersectRectanglePoint(renderTransform((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y},RENDER_LEFT_UNDER),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
                     continue;
                 item_held.exist = true;
                 item_held.item = inventory[i];
@@ -544,7 +507,7 @@ static void mouseLeftClick(void){
                 inventory[i].count = 0;
                 break;
             }
-            if(intersectRectanglePoint(guiTransform((Vector2)INVENTORY_HOLD_POS),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
+            if(intersectRectanglePoint(renderTransform((Vector2)INVENTORY_HOLD_POS,RENDER_LEFT_UNDER),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
                 item_held.exist = true;
                 item_held.item = item_hold;
                 item_held.from = &item_hold;
@@ -888,7 +851,8 @@ static KeyTranslate keyTranslate(Key key){
 }
 
 #define COMMAND_LIST \
-    X(LIGHTING) X(VSYNC) X(RDBACKEND) X(SPAWN)
+    X(LIGHTING) X(VSYNC) X(RDBACKEND) X(SPAWN) \
+        X(SAVE)
 
 typedef enum{
 #define X(name) COMMAND_##name,
@@ -928,7 +892,15 @@ static unsigned getTick(void){
     return ns / 1000;
 }
 
+unsigned g_random_seed = 2463534242u;
+
+unsigned randomSeed(void){
+    g_random_seed = mathHash(g_random_seed);
+    return g_random_seed;
+}
+
 int main(void){
+    g_random_seed = getTick();
     printDebug((String)STRING_LITERAL("debug mode\n"));
     g_surface.pixel_size = (Vector2i){0x400,0x400};
     g_surface.aspect_ratio = renderAspectratioReTransform((Vector2){1,1});
@@ -942,6 +914,10 @@ int main(void){
     else
         openglInit();
 
+    FileContent file = storageFileRead(&g_arena_frame,"world/save.wld");
+    if(file.content)
+        chunkDeserialize(file.content,file.size);
+    
     XEvent event;
  
     unsigned prev_time = getTick();
@@ -993,12 +969,12 @@ int main(void){
                             for(int i = countof(inventory);i--;){
                                 Item* slot = inventory + i;
                                 float offset = i * INVENTORY_OFFSET;
-                                if(!intersectRectanglePoint(guiTransform((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y}),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
+                                if(!intersectRectanglePoint(renderTransform((Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y},RENDER_LEFT_UNDER),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position))
                                     continue;
                                 inventoryMove(slot);
                                 goto item_moved;
                             }
-                            if(intersectRectanglePoint(guiTransform((Vector2)INVENTORY_HOLD_POS),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
+                            if(intersectRectanglePoint(renderTransform((Vector2)INVENTORY_HOLD_POS,RENDER_LEFT_UNDER),renderAspectratioTransform((Vector2){0.06f,0.06f}),cursor_position)){
                                 inventoryMove(&item_hold);
                                 goto item_moved;
                             }
@@ -1043,6 +1019,9 @@ int main(void){
                                             if(!stringCompareSizeInsensitive(command,commands[i]))
                                                 continue;
                                             switch(i){
+                                                case COMMAND_SAVE:{
+                                                    chunkSerialize();
+                                                } break;
                                                 case COMMAND_SPAWN:{
                                                     EntityBee* bee = memoryAllocateZero(sizeof *bee);
                                                     bee->next = g_entity_bees;
@@ -1344,7 +1323,7 @@ int main(void){
                 Tile* tile = tileGet(x,y);
 
                 if(overlay == OVERLAY_TEMPERATURE){
-                    renderSquare(tile_pos,tileSizeTransform(1),(Color){tile->temperature * 0.02f,tile->temperature * 0.02f,tile->temperature * 0.02f});
+                    renderSquare(tile_pos,tileSizeTransform(1),(Color){tile->temperature * 0.02f,tile->temperature * 0.02f,tile->temperature * 0.02f},RENDER_MIDDLE);
                     continue;
                 }
 
@@ -1359,7 +1338,7 @@ int main(void){
                     for(int i = countof(corner_pos);i--;)
                         lighting[i] = lightingApply(g_tile_static[tile->type].color,corner_pos[i]);
                 
-                    BorderFlags border = 0;
+                    int border = 0;
                     if(tile->type != TILE_AIR){
                         for(int i = 9;i--;){
                             if(i == 9 / 2)
@@ -1380,10 +1359,10 @@ int main(void){
                             color.r *= 1 - water->amount * 0.5f;
                             color.g *= 1 - water->amount * 0.5f;
                             color.b *= 1 - water->amount * 0.5f;
-                            renderSquare(tile_pos,tileSizeTransform(1),color);
+                            renderSquare(tile_pos,tileSizeTransform(1),color,RENDER_MIDDLE);
                         } break;
                         default:{
-                            renderSquare(tile_pos,tileSizeTransform(1),g_tile_static[tile->type].color);
+                            renderSquare(tile_pos,tileSizeTransform(1),g_tile_static[tile->type].color,RENDER_MIDDLE);
                         } break;
                     }
                 }
@@ -1401,19 +1380,19 @@ int main(void){
                         Vector2 berry_size = tileSizeTransform(((Vector2){0.075f,0.075f}));
                         if(tile->farm_water){
                             Vector2 size = tileSizeTransform(((Vector2){0.1f,0.1f}));
-                            renderRectangle(tilePositionTransform((Vector2){x + 0.5f,y + 0.5f}),size,(Color){0.1f,0.3f,0.8f});
+                            renderRectangle(tilePositionTransform((Vector2){x + 0.5f,y + 0.5f}),size,(Color){0.1f,0.3f,0.8f},RENDER_MIDDLE);
                         }
                         for(int i = countof(plant_pos);i--;){
                             Color color = lightingApply(base_color,plant_pos[i]);
                             
                             if(tile->farm_dirt){
                                 Vector2 size = tileSizeTransform(((Vector2){0.23f,0.23f}));
-                                renderRectangle(tilePositionTransform(plant_pos[i]),size,g_tile_static[TILE_DIRT].color);
+                                renderRectangle(tilePositionTransform(plant_pos[i]),size,g_tile_static[TILE_DIRT].color,RENDER_MIDDLE);
                             }
                             if(!tile->plant)
                                 continue;
                             plant_pos[i].y += size.y;
-                            renderRectangle(tilePositionTransform(plant_pos[i]),size_transform,color);
+                            renderRectangle(tilePositionTransform(plant_pos[i]),size_transform,color,RENDER_MIDDLE);
                             if(tile->plant_growth != FARM_GROWN)
                                 continue;
                             Color berry_color = lightingApply((Color){0.9f,0.2f,0.6f},plant_pos[i]);
@@ -1421,8 +1400,8 @@ int main(void){
                                 {plant_pos[i].x - 0.075f,plant_pos[i].y},
                                 {plant_pos[i].x + 0.075f,plant_pos[i].y + 0.075f},
                             };
-                            renderRectangle(tilePositionTransform(berry_pos[0]),berry_size,berry_color);
-                            renderRectangle(tilePositionTransform(berry_pos[1]),berry_size,berry_color);
+                            renderRectangle(tilePositionTransform(berry_pos[0]),berry_size,berry_color,RENDER_MIDDLE);
+                            renderRectangle(tilePositionTransform(berry_pos[1]),berry_size,berry_color,RENDER_MIDDLE);
                         }
                     } break;
                     case TILE_AIR:{
@@ -1430,38 +1409,38 @@ int main(void){
                             case OVERLAY_GAS:{
                                 TileAir* air = tile->data;
                                 Color color = gas_static[GAS_BREATH].color;
-                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.r * air->gasses[GAS_BREATH].amount,color.g * air->gasses[GAS_BREATH].amount,color.b * air->gasses[GAS_BREATH].amount});
+                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.r * air->gasses[GAS_BREATH].amount,color.g * air->gasses[GAS_BREATH].amount,color.b * air->gasses[GAS_BREATH].amount},RENDER_MIDDLE);
                             } break;
                             case OVERLAY_PLANT_GAS:{
                                 TileAir* air = tile->data;
                                 Color color = gas_static[GAS_PLANT].color;
-                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.b * air->gasses[GAS_PLANT].amount,color.g * air->gasses[GAS_PLANT].amount,color.b * air->gasses[GAS_PLANT].amount});
+                                renderSquare(tile_pos,tileSizeTransform(1.0f),(Color){color.b * air->gasses[GAS_PLANT].amount,color.g * air->gasses[GAS_PLANT].amount,color.b * air->gasses[GAS_PLANT].amount},RENDER_MIDDLE);
                             } break;
                         }
                     } break;
                     case TILE_GENERATOR_GAS:{
                         Vector2 position = tilePositionTransform((Vector2){x + 0.2f,y + 0.8f});
-                        renderFrame(position,(Vector2){0.01f + 0.004f,0.01f + 0.004f},(Color){0.1f,0.1f,0.1f},0.002f);
+                        renderFrame(position,(Vector2){0.01f + 0.004f,0.01f + 0.004f},(Color){0.1f,0.1f,0.1f},0.002f,RENDER_MIDDLE);
                         PowerGrid* grid = tilePowerGridGet(tile);
                         if(!grid)
-                            renderSquare(position,0.01f,(Color){0.3f,0.3f,0.3f});
+                            renderSquare(position,0.01f,(Color){0.3f,0.3f,0.3f},RENDER_MIDDLE);
                         else if(grid->satisfaction >= 1 - MATH_EPSILON)
-                            renderSquare(position,0.01f,(Color){0.3f,0.8f,0.3f});
+                            renderSquare(position,0.01f,(Color){0.3f,0.8f,0.3f},RENDER_MIDDLE);
                         else if(grid->satisfaction <= MATH_EPSILON)
-                            renderSquare(position,0.01f,(Color){0.8f,0.3f,0.3f});
+                            renderSquare(position,0.01f,(Color){0.8f,0.3f,0.3f},RENDER_MIDDLE);
                         else
-                            renderSquare(position,0.01f,(Color){0.8f,0.8f,0.3f});
+                            renderSquare(position,0.01f,(Color){0.8f,0.8f,0.3f},RENDER_MIDDLE);
                     } break;
                     case TILE_COMBUSTION:{
                         TilePowerIO* combustion = tile->data;
                         tile_pos.y -= 0.025f;
-                        renderValueBar(tile_pos,(Vector2){0.04f,0.01f},(Color){0.3f,0.8f,0.3f},combustion->fuel);
+                        renderValueBar(tile_pos,(Vector2){0.04f,0.01f},(Color){0.3f,0.8f,0.3f},combustion->fuel,RENDER_MIDDLE);
                     } break;
                     case TILE_PLANT:{
                         if(tile->grow){
                             Vector2 size = {0.8f,0.2f};
                             Vector2 position = tilePositionTransform((Vector2){x + 0.5f,y + 0.8f});
-                            renderValueBar(position,tileSizeTransform(size),(Color){0.3f,0.3f,0.8f},tile->grow);
+                            renderValueBar(position,tileSizeTransform(size),(Color){0.3f,0.3f,0.8f},tile->grow,RENDER_MIDDLE);
                         }
                     } break;
                 }
@@ -1470,53 +1449,61 @@ int main(void){
         
         for(EntityItem* entity = g_entity_items;entity;entity = entity->next){
             Color color = lightingApply(g_tile_static[entity->item.type].color,entity->position);
-            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(ITEM_SIZE),color);
+            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(ITEM_SIZE),color,RENDER_MIDDLE);
         }
 
         for(EntityGas* entity = g_entity_gas;entity;entity = entity->next){
             Color color = lightingApply(gas_static[entity->gas_type].color,entity->position);
-            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(GAS_SIZE),color);
+            renderSquare(tilePositionTransform(entity->position),tileSizeTransform(GAS_SIZE),color,RENDER_MIDDLE);
         }
 
         for(EntityBee* entity = g_entity_bees;entity;entity = entity->next){
             Color color = lightingApply((Color){0.8f,0.8f,0.1f},entity->base.position);
-            renderSquare(tilePositionTransform(entity->base.position),tileSizeTransform(BEE_SIZE),color);
-            if(entity->state == BEE_STATE_DESTROY || entity->state == BEE_STATE_BUILD)
-                renderSegment(tilePositionTransform(entity->base.position),tilePositionTransform(entity->destination),tileSizeTransform(0.03f),(Color){0.0f,0.7f,0.8f});
+            renderSquare(tilePositionTransform(entity->base.position),tileSizeTransform(BEE_SIZE),color,RENDER_MIDDLE);
+            if(entity->state == BEE_STATE_DESTROY || entity->state == BEE_STATE_BUILD){
+                renderSegment(tilePositionTransform(entity->base.position),tilePositionTransform(entity->destination),tileSizeTransform(0.03f),(Color){0.0f,0.7f,0.8f},RENDER_MIDDLE);
+                renderValueBar(tilePositionTransform(entity->destination),tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.2f,0.8f,0.2f},entity->progress,RENDER_MIDDLE);
+            }
         }
 
         Color player_color = lightingApply((Color){0.3f,0.5f,0.5f},(Vector2){g_player.position.x + 0.5f,g_player.position.y + 0.5f});
-        renderSquare((Vector2){0},tileSizeTransform(PLAYER_SIZE * 2),player_color);
+        renderSquare((Vector2){0},tileSizeTransform(PLAYER_SIZE * 2),player_color,RENDER_MIDDLE);
 
         if(wire_block1.exist){
             Vector2 position_1 = tilePositionTransform((Vector2){wire_block1.position.x,wire_block1.position.y});
-            renderSegment(position_1,cursor_position,0.005f,(Color){0.8f,0.6f,0.1f});
+            renderSegment(position_1,cursor_position,0.005f,(Color){0.8f,0.6f,0.1f},RENDER_MIDDLE);
         }
 
         for(PowerGrid* grid = powergrid_list;grid;grid = grid->next){
             for(PowerConnection* connection = grid->connection_list;connection;connection = connection->next){
                 Vector2 source = tilePositionTransform((Vector2){connection->source.x + 0.5f,connection->source.y + 0.5f});
                 Vector2 dest   = tilePositionTransform((Vector2){connection->destination.x + 0.5f,connection->destination.y + 0.5f});
-                renderSegment(source,dest,0.005f,(Color){0.8f,0.6f,0.1f});
+                renderSegment(source,dest,0.005f,(Color){0.8f,0.6f,0.1f},RENDER_MIDDLE);
             }
         }
-        
-        guiValueBar((Vector2){0.33f,0.28f},(Vector2){0.2f,0.025f},(Color){0.3f,0.8f,0.3f},g_player.health);
-        guiValueBar((Vector2){0.33f,0.35f},(Vector2){0.2f,0.025f},(Color){0.3f,0.3f,0.8f},g_player.gas);
-        guiValueBar((Vector2){0.33f,0.42f},(Vector2){0.2f,0.025f},(Color){0.8f,0.6f,0.1f},g_player.food);
 
-        guiFrame((Vector2){-0.25f,-0.85},(Vector2){0.68f,0.08f},(Color){0.2f,0.2f,0.2f},0.005f);
+        Vector2 tile_pos = renderPositionTransform(cursor_position);
+        Tile* point = tileGet(tile_pos.x,tile_pos.y);
+        if(point->type != TILE_AIR)
+            renderString((Vector2){0.15f,-0.15f},itemNameGet(point->type),0.05f,(Color){1,1,1},0.05f,RENDER_LEFT_UPPER);
+        
+        
+        renderValueBar((Vector2){0.33f,0.28f},(Vector2){0.2f,0.025f},(Color){0.3f,0.8f,0.3f},g_player.health,RENDER_LEFT_UNDER);
+        renderValueBar((Vector2){0.33f,0.35f},(Vector2){0.2f,0.025f},(Color){0.3f,0.3f,0.8f},g_player.gas,RENDER_LEFT_UNDER);
+        renderValueBar((Vector2){0.33f,0.42f},(Vector2){0.2f,0.025f},(Color){0.8f,0.6f,0.1f},g_player.food,RENDER_LEFT_UNDER);
+
+        renderFrame((Vector2){-0.25f,-0.85},(Vector2){0.68f,0.08f},(Color){0.2f,0.2f,0.2f},0.005f,RENDER_LEFT_UNDER);
 
         for(int i = countof(inventory);i--;){
             Item* slot = inventory + i;
             float offset = i * INVENTORY_OFFSET;
-            renderInventorySlot(slot,(Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y},true);
+            renderInventorySlot(slot,(Vector2){INVENTORY_POSITION_X + offset,INVENTORY_POSITION_Y},true,RENDER_LEFT_UNDER);
         }
 
-        renderInventorySlot(&item_hold,(Vector2)INVENTORY_HOLD_POS,true);
+        renderInventorySlot(&item_hold,(Vector2)INVENTORY_HOLD_POS,true,RENDER_LEFT_UNDER);
         
         if(item_hold.type != TILE_NONE)
-            guiString((Vector2){(Vector2)INVENTORY_HOLD_POS.x + 0.11f,(Vector2)INVENTORY_HOLD_POS.y},itemNameGet(item_hold.type),0.05f,(Color){1,1,1},0.05f);
+            renderString((Vector2){(Vector2)INVENTORY_HOLD_POS.x + 0.11f,(Vector2)INVENTORY_HOLD_POS.y},itemNameGet(item_hold.type),0.05f,(Color){1,1,1},0.05f,RENDER_LEFT_UNDER);
         
         if(tile_clicked){
             switch(tile_clicked->type){
@@ -1525,7 +1512,7 @@ int main(void){
                     for(int i = 0x10;i--;){
                         int x = i / 4;
                         int y = i % 4;
-                        renderInventorySlotCenter(chest->item + i,(Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f},true);
+                        renderInventorySlot(chest->item + i,(Vector2){x * 0.15f - 0.15f * 1.5f,y * 0.15f - 0.15f * 1.5f},true,RENDER_MIDDLE);
                     }
                 } break;
             }
@@ -1535,8 +1522,8 @@ int main(void){
                 case MENU_CRAFT:{
                     float box_size = 0.25f;
                     
-                    renderFrame((Vector2){0},(Vector2){0.4,box_size / 2 * N_PAGE_RECIPY + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f);
-                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,box_size / 2 * N_PAGE_RECIPY  - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f});
+                    renderFrame((Vector2){0},(Vector2){0.4,box_size / 2 * N_PAGE_RECIPY + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f,RENDER_MIDDLE);
+                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,box_size / 2 * N_PAGE_RECIPY  - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f},RENDER_MIDDLE);
                     for(int i = N_PAGE_RECIPY;i--;){
                         int index = i + crafting_menu_page * N_PAGE_RECIPY;
                         if(index >= countof(crafting_recipies))
@@ -1550,29 +1537,29 @@ int main(void){
                             b_color.g += 0.2f;
                             b_color.b += 0.2f;
                         }
-                        renderFrame(renderAspectratioTransform((Vector2){0,offset}),(Vector2){0.32f,0.09f},b_color,0.005f);
-                        renderInventorySlotCenter(recipy->cost + 0,(Vector2){-0.2f,offset},false);
-                        renderInventorySlotCenter(recipy->cost + 1,(Vector2){-0.05f,offset},false);
-                        renderChar(renderAspectratioTransform((Vector2){0.1f,0.0f + offset}),'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f);
-                        renderInventorySlotCenter(&recipy->result,(Vector2){0.2f,offset},false);
-                        renderString(renderAspectratioTransform((Vector2){-0.28f,offset + 0.11f}),itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f);
+                        renderFrame(renderAspectratioTransform((Vector2){0,offset}),(Vector2){0.32f,0.09f},b_color,0.005f,RENDER_MIDDLE);
+                        renderInventorySlot(recipy->cost + 0,(Vector2){-0.2f,offset},false,RENDER_MIDDLE);
+                        renderInventorySlot(recipy->cost + 1,(Vector2){-0.05f,offset},false,RENDER_MIDDLE);
+                        renderChar(renderAspectratioTransform((Vector2){0.1f,0.0f + offset}),'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                        renderInventorySlot(&recipy->result,(Vector2){0.2f,offset},false,RENDER_MIDDLE);
+                        renderString(renderAspectratioTransform((Vector2){-0.28f,offset + 0.11f}),itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                     }
-                    renderString(renderAspectratioTransform((Vector2){-0.27f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                    renderString(renderAspectratioTransform((Vector2){-0.27f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                 } break;
                 case MENU_PAUSE:{
                     
                 } break;
                 case MENU_CONSOLE:{
-                    renderRectangle((Vector2){0},(Vector2){0.5f,0.5f},(Color){0.2f,0.2f,0.2f});
+                    renderRectangle((Vector2){0},(Vector2){0.5f,0.5f},(Color){0.2f,0.2f,0.2f},RENDER_MIDDLE);
                     String command = (String){
                         .data = console.buffer,
                         .size = console.index - console.buffer
                     };
                     float offset = -0.45f;
-                    renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                    renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                     offset += 0.1f;
                     for(ConsoleContent* content = console.content;content;content = content->next){
-                        renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f);
+                        renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                         offset += 0.07f;
                         if(offset > 0.9f)
                             break;
@@ -1580,9 +1567,11 @@ int main(void){
                 } break;
             }
         }
-        if(item_held.exist)
-            renderItem(&item_held.item,cursor_position,false);
-
+        if(item_held.exist){
+            Vector2 gui_pos = {cursor_position.x * g_surface.aspect_ratio.x,cursor_position.y * g_surface.aspect_ratio.y};
+            renderItem(&item_held.item,gui_pos,false,RENDER_MIDDLE);
+        }
+                
         //PRINT_VAR(g_time.frame_delta * 0x10000);
         //cleanup
         prev_time = g_time.time;

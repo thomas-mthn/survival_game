@@ -4,6 +4,7 @@
 #include "math.h"
 #include "entity.h"
 #include "print.h"
+#include "storage.h"
 
 String g_tile_names[] = {
 #define X(name) STRING_LITERAL(#name),
@@ -162,7 +163,7 @@ void chunkDeleteAll(void){
 
 static void indexShuffle(int* arr,int size){
     for(int i = size - 1;i > 0;i--){
-        int j = mathRandom() % (i + 1);
+        int j = randomSeed() % (i + 1);
 
         int temp = arr[i];
         arr[i] = arr[j];
@@ -182,6 +183,54 @@ static ChunkHash* chunkGet(uint32 chunk_hash){
         return chunk;
     }
     return 0;
+}
+
+void chunkSerialize(void){
+    int size = 0;
+    for(int i = countof(chunk_hashtable);i--;){
+        ChunkHash* hash = chunk_hashtable + i;
+        if(!hash->chunk)
+            continue;
+        size += sizeof hash->hash;
+        Chunk* chunk = hash->chunk;
+        size += countof(chunk->tiles);
+#if 0
+        for(int j = countof(chunk->tiles);j--;){
+            Tile* tile = chunk->tiles + j;
+        }
+#endif
+    }
+    char* data = memoryArenaAllocate(&g_arena_frame,size);
+    char* data_ptr = data;
+    for(int i = countof(chunk_hashtable);i--;){
+        ChunkHash* hash = chunk_hashtable + i;
+        if(!hash->chunk)
+            continue;
+        *(uint32*)data_ptr = hash->hash;
+        data_ptr += sizeof hash->hash;
+        Chunk* chunk = hash->chunk;
+        for(int j = countof(chunk->tiles);j--;){
+            Tile* tile = chunk->tiles + j;
+            *data_ptr++ = tile->type;
+        }
+    }
+    storageFileWrite(data,size,"world/save.wld");
+}
+
+void chunkDeserialize(char* data,int length){
+    char* end_ptr = data + length;
+    while(data < end_ptr){
+        uint32 hash = *(uint32*)data;
+        data += sizeof hash;
+        ChunkHash* c_hash = chunkGet(hash);
+        c_hash->hash = hash;
+        c_hash->chunk = memoryArenaAllocateZero(&g_arena_world,sizeof *c_hash->chunk);
+        Chunk* chunk = c_hash->chunk;
+        for(int j = countof(chunk->tiles);j--;){
+            tileSet(chunk->tiles + j,*data);
+            data += 1;
+        }
+    }
 }
 
 static Tile* tileGetNoGen(int x,int y){
@@ -210,7 +259,7 @@ TileType tileChooseTile(float* weights){
         return TILE_NONE;
     for(TileType j = countof(g_tile_static);j--;)
         weights[j] /= acc;
-    float rng = randomReal();
+    float rng = (float)(randomSeed() & 0xFFFF) / 0x10000;
     for(TileType j = countof(g_tile_static);j--;){
         rng -= weights[j];
         if(rng > 0)

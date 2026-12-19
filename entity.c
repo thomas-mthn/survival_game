@@ -165,7 +165,7 @@ void entityTick(void){
                 }
                 float edit_score[countof(g_neighbours)] = {0};
                 BeeState state[countof(g_neighbours)] = {0};
-                TileType tile_type[countof(g_neighbours)] = {0};
+                
                 for(int i = countof(memories);i--;){
                     if(!memories[i])
                         continue;
@@ -173,67 +173,38 @@ void entityTick(void){
                     int y = mathFloor(entity->base.position.y + g_neighbours[i].y);
                     TileType current_type = tileGet(x,y)->type;
                     TileStatic* tile_s = g_tile_static + current_type;
-                    if(current_type != TILE_AIR && current_type != TILE_SOLID)
-                        continue;
-                    float tile_weigths[TILE_ESIZE] = {0};
-                    for(TileType j = TILE_ESIZE;j--;){
-                        TileStatic* tile_s = g_tile_static + j;
-                        float weight = tile_s->rule_bee.base_weight;
-                        for(int k = countof(g_neighbours);k--;){
-                            uint32 hash = mathHash(x + g_neighbours[k].x & 0xFFFF | (y + g_neighbours[k].y & 0xFFFF) << 16u);
-                            BeeMemory* memory = memoryGet(entity,hash);
-                            if(!memory->hash)
+                    if(current_type == TILE_AIR){
+                        edit_score[i] = edit_score[i] = randomReal() * 2 + 1;
+                        for(int j = 9;j--;){
+                            if(j == 9 / 2)
                                 continue;
-                            Tile* neighbour = tileGet(x + g_neighbours[k].x,y + g_neighbours[k].y);
-                            weight = tileNeighbourInfluence(neighbour->type,tile_s->rule_bee,weight);
-                            weight = tileNeighbourInfluence(j,g_tile_static[neighbour->type].rule_bee,weight);
+                            int tx = x + j / 3 - 1;
+                            int ty = y + j % 3 - 1;
+                            if(tileGet(tx,ty)->type != TILE_AIR){
+                                edit_score[i] = 0;
+                                break;
+                            }
                         }
-                        tile_weigths[j] = weight;
-                    }
-                    for(TileType j = TILE_ESIZE;j--;){
-                        if(j == current_type)
-                            continue;
-                        tile_weigths[j] -= tile_weigths[current_type];
-                        tile_weigths[j] = mathMax(tile_weigths[j],0);
-                    }
-                    tile_weigths[current_type] = 0;
-
-                    if(!is_air[i]){
+                        float move_score = 32 / (memories[i]->n_visit + 1.0f + randomReal() * MATH_EPSILON);
                         for(EntityBase* base = bee_near;base;base = base->query_next){
                             EntityBee* bee = (void*)base;
                             if(bee->state != BEE_STATE_BUILD && bee->state != BEE_STATE_DESTROY)
                                 continue;
-                            if((int)bee->destination.x == x && (int)bee->destination.y == y)
-                                goto memory_next;
+                            goto bee_move;
                         }
-                    }
-                    float score_normalize[countof(tile_weigths)];
-                    memoryCopy(score_normalize,tile_weigths,sizeof tile_weigths);
-                    tile_type[i] = tileChooseTile(score_normalize);
-                    if(tile_type[i] != TILE_NONE)
-                        edit_score[i] = tile_weigths[tile_type[i]];
-                    
-                    if(is_air[i]){
-                        float move_score = 32 / (memories[i]->n_visit + 1.0f + randomReal() * MATH_EPSILON);
                         if(edit_score[i] < move_score || intersectSquareSquare(entity->base.position,entity->destination,BEE_SIZE,0.5f)){
+                        bee_move:
                             edit_score[i] = move_score;
                             state[i] = BEE_STATE_MOVE;
                         }
                         else{
-                            for(EntityBase* base = bee_near;base;base = base->query_next){
-                                EntityBee* bee = (void*)base;
-                                if(bee->state != BEE_STATE_BUILD && bee->state != BEE_STATE_DESTROY)
-                                    continue;
-                                if((int)bee->destination.x == x && (int)bee->destination.y == y){
-                                    edit_score[i] = move_score;
-                                    state[i] = BEE_STATE_MOVE;
-                                    goto memory_next;
-                                }
-                            }
                             state[i] = BEE_STATE_BUILD;
                         }
                     }
-                memory_next:;
+                    if(current_type == TILE_SOLID){
+                        edit_score[i] = randomReal() + 0.5f;
+                        state[i] = BEE_STATE_DESTROY;
+                    }
                 }
                 float highest_score = edit_score[countof(memories) - 1];
                 int highest_index = countof(memories) - 1;
@@ -243,24 +214,22 @@ void entityTick(void){
                     highest_score = edit_score[i];
                     highest_index = i;
                 }
+
                 if(highest_score < MATH_EPSILON)
                     break;
                 int x = mathFloor(entity->base.position.x + g_neighbours[highest_index].x);
                 int y = mathFloor(entity->base.position.y + g_neighbours[highest_index].y);
                 entity->destination = (Vector2){x + 0.5f,y + 0.5f};
+                entity->state = state[highest_index];
                 if(is_air[highest_index]){
-                    entity->state = state[highest_index];
                     if(entity->state == BEE_STATE_BUILD){
                         Tile* tile = tileGet(entity->destination.x,entity->destination.y);
-                        tileSet(tile,tile_type[highest_index]);
+                        tileSet(tile,TILE_BEE_WALL);
                         entity->progress = 0;
                     }
                     else{
                         memories[highest_index]->n_visit += 1;
                     }
-                }
-                else{
-                    entity->state = BEE_STATE_DESTROY;
                 }
             } break;
             case BEE_STATE_BUILD:{
