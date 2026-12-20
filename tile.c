@@ -378,6 +378,7 @@ void tileTickPeriodic(int x,int y){
     Tile* tile = tileGet(x,y);
     switch(tile->type){
         case TILE_NEST:{
+#if 0
             tile->spawner_cooldown -= 1;
             if(tile->spawner_cooldown > 0)
                 break;
@@ -396,6 +397,7 @@ void tileTickPeriodic(int x,int y){
                 g_entity_bees = bee;
                 break;
             }
+#endif
         } break;
         case TILE_GEYSER:{
             for(int i = countof(g_neighbours);i--;){

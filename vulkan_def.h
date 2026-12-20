@@ -13,6 +13,7 @@ typedef enum {
     VK_STRUCTURE_TYPE_FENCE_CREATE_INFO = 8,
     VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO = 9,
     VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO = 12,
+    VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO = 14,
     VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO = 15,
     VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO = 16,
     VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO = 17,
@@ -572,16 +573,87 @@ typedef enum{
 } VkSampleCountFlagBits;
 
 typedef struct VkPipelineMultisampleStateCreateInfo {
-    VkStructureType                          sType;
-    const void*                              pNext;
+    VkStructureType                          type;
+    const void*                              next;
     int    flags;
-    VkSampleCountFlagBits                    rasterizationSamples;
-    VkBool32                                 sampleShadingEnable;
-    float                                    minSampleShading;
-    uint32*                      pSampleMask;
-    VkBool32                                 alphaToCoverageEnable;
-    VkBool32                                 alphaToOneEnable;
+    VkSampleCountFlagBits                    rasterization_samples;
+    VkBool32                                 sample_shading_enable;
+    float                                    min_sample_shading;
+    uint32*                      sample_mask;
+    VkBool32                                 alpha_to_coverage_enable;
+    VkBool32                                 alpha_to_one_enable;
 } VkPipelineMultisampleStateCreateInfo;
+
+typedef enum{
+    VK_IMAGE_CREATE_SPARSE_BINDING_BIT = 0x00000001,
+    VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT = 0x00000002,
+    VK_IMAGE_CREATE_SPARSE_ALIASED_BIT = 0x00000004,
+    VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT = 0x00000008,
+    VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT = 0x00000010,
+} VkImageCreateFlags;
+
+typedef enum{
+    VK_IMAGE_TYPE_1D = 0,
+    VK_IMAGE_TYPE_2D = 1,
+    VK_IMAGE_TYPE_3D = 2,
+} VkImageType;
+
+typedef enum{
+    VK_IMAGE_TILING_OPTIMAL = 0,
+    VK_IMAGE_TILING_LINEAR = 1,
+} VkImageTiling;
+
+typedef enum{
+    VK_IMAGE_USAGE_TRANSFER_SRC_BIT = 0x00000001,
+    VK_IMAGE_USAGE_TRANSFER_DST_BIT = 0x00000002,
+    VK_IMAGE_USAGE_SAMPLED_BIT = 0x00000004,
+    VK_IMAGE_USAGE_STORAGE_BIT = 0x00000008,
+    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT = 0x00000010,
+    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT = 0x00000020,
+    VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT = 0x00000040,
+    VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT = 0x00000080,
+} VkImageUsageFlags;
+
+typedef enum{
+    VK_SHARING_MODE_EXCLUSIVE = 0,
+    VK_SHARING_MODE_CONCURRENT = 1,
+} VkSharingMode;
+
+typedef enum{
+    VK_IMAGE_LAYOUT_UNDEFINED = 0,
+    VK_IMAGE_LAYOUT_GENERAL = 1,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL = 2,
+    VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL = 3,
+    VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL = 4,
+    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL = 5,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL = 6,
+    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL = 7,
+    VK_IMAGE_LAYOUT_PREINITIALIZED = 8,
+} VkImageLayout;
+
+structure(VkExtent3D){
+    uint32    width;
+    uint32    height;
+    uint32    depth;
+};
+
+structure(VkImageCreateInfo){
+    VkStructureType          sType;
+    void*              pNext;
+    VkImageCreateFlags       flags;
+    VkImageType              imageType;
+    VkFormat                 format;
+    VkExtent3D               extent;
+    uint32                 mipLevels;
+    uint32                 arrayLayers;
+    VkSampleCountFlagBits    samples;
+    VkImageTiling            tiling;
+    VkImageUsageFlags        usage;
+    VkSharingMode            sharingMode;
+    uint32                 queueFamilyIndexCount;
+    uint32*          pQueueFamilyIndices;
+    VkImageLayout            initialLayout;
+};
 
 typedef enum{
     VK_COMPARE_OP_NEVER = 0,
@@ -765,41 +837,25 @@ typedef enum{
     VK_COLOR_SPACE_SRGB_NONLINEAR_KHR = 0,
 } VkColorSpaceKHR;
 
-typedef enum{
-    VK_SHARING_MODE_EXCLUSIVE = 0,
-    VK_SHARING_MODE_CONCURRENT = 1,
-} VkSharingMode;
-
-typedef enum{
-    VK_IMAGE_USAGE_TRANSFER_SRC_BIT = 0x00000001,
-    VK_IMAGE_USAGE_TRANSFER_DST_BIT = 0x00000002,
-    VK_IMAGE_USAGE_SAMPLED_BIT = 0x00000004,
-    VK_IMAGE_USAGE_STORAGE_BIT = 0x00000008,
-    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT = 0x00000010,
-    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT = 0x00000020,
-    VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT = 0x00000040,
-    VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT = 0x00000080,
-}VkImageUsageFlagBits;
-
 structure(VkSwapchainCreateInfoKHR){
-    VkStructureType                  sType;
-    void*                      pNext;
+    VkStructureType                  type;
+    void*                      next;
     int        flags;
     void*                     surface;
-    uint32                         minImageCount;
-    VkFormat                         imageFormat;
-    VkColorSpaceKHR                  imageColorSpace;
-    VkExtent2D                       imageExtent;
-    uint32                         imageArrayLayers;
-    VkImageUsageFlagBits                imageUsage;
-    VkSharingMode                    imageSharingMode;
-    uint32                         queueFamilyIndexCount;
-    uint32*                  pQueueFamilyIndices;
-    int    preTransform;
-    int      compositeAlpha;
-    VkPresentModeKHR                 presentMode;
+    uint32                         n_min_image;
+    VkFormat                         image_format;
+    VkColorSpaceKHR                  image_color_space;
+    VkExtent2D                       image_extent;
+    uint32                         image_array_layers;
+    VkImageUsageFlags                image_usage;
+    VkSharingMode                    image_sharing_mode;
+    uint32                         n_queue_family_index;
+    uint32*                  queue_family_indices;
+    int    pre_transform;
+    int      composite_alpha;
+    VkPresentModeKHR                 present_mode;
     VkBool32                         clipped;
-    void*                   oldSwapchain;
+    void*                   old_swapchain;
 };
 
 structure(VkSurfaceCapabilitiesKHR){
@@ -934,19 +990,6 @@ structure(VkFenceCreateInfo){
     void*           pNext;
     VkFenceCreateFlags flags;
 };
-
-typedef enum {
-    VK_IMAGE_LAYOUT_UNDEFINED = 0,
-    VK_IMAGE_LAYOUT_GENERAL = 1,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL = 2,
-    VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL = 3,
-    VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL = 4,
-    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL = 5,
-    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL = 6,
-    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL = 7,
-    VK_IMAGE_LAYOUT_PREINITIALIZED = 8,
-    VK_IMAGE_LAYOUT_PRESENT_SRC_KHR = 1000001002,
-} VkImageLayout;
 
 typedef union{
     float       float32[4];
@@ -1227,12 +1270,6 @@ typedef enum{
     VK_QUEUE_TRANSFER_BIT = 0x00000004,
     VK_QUEUE_SPARSE_BINDING_BIT = 0x00000008,
 } VkQueueFlags;
-
-structure(VkExtent3D){
-    uint32    width;
-    uint32    height;
-    uint32    depth;
-};
 
 structure(VkQueueFamilyProperties){
     VkQueueFlags    queueFlags;

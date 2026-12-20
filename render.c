@@ -91,20 +91,14 @@ void renderChar(Vector2 position,char c,float scale,Color color,float thickness,
                 -((float)coords[2] / 0x100 - 0.5f) * scale
             }
         };
-        if(transformation != RENDER_MIDDLE){
-            coord_transform[0].x += position.x;
-            coord_transform[0].y += position.y;
-            coord_transform[1].x += position.x;
-            coord_transform[1].y += position.y;
-        }
-        coord_transform[0] = renderTransform(coord_transform[0],transformation);
-        coord_transform[1] = renderTransform(coord_transform[1],transformation);
-        if(transformation == RENDER_MIDDLE){
-            coord_transform[0].x += position.x;
-            coord_transform[0].y += position.y;
-            coord_transform[1].x += position.x;
-            coord_transform[1].y += position.y;
-        }
+
+        coord_transform[0].x += position.x;
+        coord_transform[0].y += position.y;
+        coord_transform[1].x += position.x;
+        coord_transform[1].y += position.y;
+ 
+        //coord_transform[0] = renderTransform(coord_transform[0],transformation);
+        //coord_transform[1] = renderTransform(coord_transform[1],transformation);
 
         renderSegment(coord_transform[0],coord_transform[1],thickness * scale,color,transformation);
     }
@@ -124,23 +118,25 @@ void renderString(Vector2 position,String string,float scale,Color color,float t
             Vector2 c_pos = {position.x + offset * f_scale.x,position.y + down_offset * f_scale.y};
             renderChar(c_pos,string_char,scale,color,thickness,transformation);
         }
-        offset += g_vector_font[string_char].width / (transformation == RENDER_MIDDLE ? g_surface.aspect_ratio.x : 1);
+        offset += g_vector_font[string_char].width;
     }
 }
 
 void renderValueBar(Vector2 position,Vector2 size,Color color,float value,RenderTransformation transformation){
-    Vector2 offset = renderAspectratioTransform(size);
+    Vector2 offset = size;
     float thickness = offset.y / 3;
     renderFrame(position,size,(Color){0.2f,0.2f,0.2f},thickness / 2,transformation);
     offset.x -= thickness;
     offset.y -= thickness;
     size.x -= thickness;
     size.y -= thickness;
+#if 1
     renderRectangle(
         (Vector2){position.x - offset.x * (1 - value),position.y},
         (Vector2){size.x * value,size.y},
         color,transformation
     );
+#endif
     color.r *= 0.5f;
     color.g *= 0.5f;
     color.b *= 0.5f;
@@ -152,6 +148,8 @@ void renderValueBar(Vector2 position,Vector2 size,Color color,float value,Render
 }
 
 void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color,RenderTransformation transformation){
+    p1 = renderTransform(p1,transformation);
+    p2 = renderTransform(p2,transformation);
     if(g_settings.vulkan)
         vulkanSegment(p1,p2,thickness,(float*)&color);
     else

@@ -56,6 +56,10 @@ static float vector2Length(Vector2 v){
     return mathSqrt(v.x * v.x + v.y * v.y);
 }
 
+static float vector2Dot(Vector2 v1,Vector2 v2){
+    return v1.x * v2.x + v1.y * v2.y;
+}
+
 static float vector2Distance(Vector2 v1,Vector2 v2){
     return vector2Length((Vector2){v1.x - v2.x,v1.y - v2.y});
 }

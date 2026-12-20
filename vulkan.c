@@ -47,10 +47,13 @@ static void (*vkCmdDraw)(void* command_buffer,uint32 n_vertex,uint32 n_instance,
 static void (*vkCmdBeginRendering)(void* command_buffer,VkRenderingInfo* rendering_info);
 static void (*vkCmdEndRendering)(void* command_buffer);
 static int (*vkCreateImageView)(void* device,VkImageViewCreateInfo* create_info,void* allocater,void** view);
+static int (*vkCreateImage)(void* device,VkImageCreateInfo* info,void* allocator,void** image);
 static int (*vkResetCommandBuffer)(void* command_buffer,VkCommandBufferResetFlags flags);
 static int (*vkDeviceWaitIdle)(void* device);
 static void (*vkCmdSetScissor)(void* command_buffer,uint32 first_scissor,uint32 n_scissor,VkRect2D* scissors);
 static void (*vkCmdSetViewport)(void* command_buffer,uint32 first_viewport,uint32 n_viewport,VkViewport* viewports);
+static int (*vkBindImageMemory)(void* device,void* image,void* memory,uint64 memory_offset);
+static void (*vkGetImageMemoryRequirements)(void* device,void* image,VkMemoryRequirements* memory_requirement);
 
 static void (*vkDestroyPipeline)(void* device,void* pipeline,void* allocator);
 static void (*vkDestroySwapchainKHR)(void* device,void* swapchain,void* allocator);
@@ -60,6 +63,7 @@ static void* queue;
 static void* swapchain;
 static void* surface;
 static void* device;
+static void* physical_device;
 static void* acquired;
 static void* render_finished;
 static void* fence;
@@ -91,6 +95,10 @@ structure(VertexTile){
     float color_2[3];
     float color_3[3];
     float color_4[3];
+    float color_5[3];
+    float color_6[3];
+    float color_7[3];
+    float color_8[3];
     int border;
 };
 
@@ -111,7 +119,7 @@ static Pipeline quad = {
 };
 
 static Pipeline tile = {
-    .n_attribute = 7,
+    .n_attribute = 11,
     .attributes = (VkVertexInputAttributeDescription[]){
         { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
         { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
@@ -119,39 +127,92 @@ static Pipeline tile = {
         { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
         { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
         { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
-        { 6,0,VK_FORMAT_R32_SINT,offsetof(VertexTile,border ) },
+        { 6,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_5) },
+        { 7,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_6) },
+        { 8,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_7) },
+        { 9,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_8) },
+        { 10,0,VK_FORMAT_R32_SINT,offsetof(VertexTile,border ) },
     },
 };
+
+static int memoryTypeGet(VkMemoryRequirements* req,uint32 want){
+    VkPhysicalDeviceMemoryProperties mem;
+    vkGetPhysicalDeviceMemoryProperties(physical_device,&mem);
+    uint32 type = 0;
+    while(!(req->memoryTypeBits & (1u << type)) || (mem.memoryTypes[type].propertyFlags & want) != want)
+        type++;
+    return type;
+}
+
+static void* msaa_memory;
+static void* msaa_view;
+static void* msaa;
 
 static void swapchainCreate(void){
     void* old = swapchain;
     n_image = capabilities.minImageCount + 1;
     VkSwapchainCreateInfoKHR info = {
-        .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+        .type = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = surface,
-        .minImageCount = n_image,
-        .imageFormat = format.format,
-        .imageColorSpace = format.colorSpace,
-        .imageArrayLayers = 1,
-        .presentMode = VK_PRESENT_MODE_FIFO_KHR,
+        .n_min_image = n_image,
+        .image_format = format.format,
+        .image_color_space = format.colorSpace,
+        .image_array_layers = 1,
+        .present_mode = VK_PRESENT_MODE_FIFO_KHR,
         .clipped = true,
-        .imageExtent = {.height = g_surface.pixel_size.y,.width = g_surface.pixel_size.x},
-        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-        .preTransform = 1,
-        .compositeAlpha = 1,
-        .oldSwapchain = old,
+        .image_extent = {.height = g_surface.pixel_size.y,.width = g_surface.pixel_size.x},
+        .image_usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .pre_transform = 1,
+        .composite_alpha = 1,
+        .old_swapchain = old,
     };
     images = memoryAllocateZero((sizeof *images) * n_image);
     vkCreateSwapchainKHR(device,&info,0,&swapchain);
     vkDestroySwapchainKHR(device,old,0);
     vkGetSwapchainImagesKHR(device,swapchain,&n_image,images);
+    
+    VkImageCreateInfo ci = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = format.format,
+        .extent = { g_surface.pixel_size.x, g_surface.pixel_size.y, 1 },
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = 4,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+    vkCreateImage(device,&ci,0,&msaa);
+    VkMemoryRequirements req;
+    vkGetImageMemoryRequirements(device,msaa,&req);
+    int type = memoryTypeGet(&req,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    VkMemoryAllocateInfo ai = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = req.size,
+        .memoryTypeIndex = type,
+    };
+
+    vkAllocateMemory(device,&ai,0,&msaa_memory);
+    vkBindImageMemory(device,msaa,msaa_memory,0);
+    
+    VkImageViewCreateInfo mv = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = msaa,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = format.format,
+        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 },
+    };
+    vkCreateImageView(device,&mv,0,&msaa_view);
+    
     for(uint32 i = 0;i < n_image;i++){
         VkImageViewCreateInfo v = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
             .image = images[i],
             .viewType = VK_IMAGE_VIEW_TYPE_2D,
             .format = format.format,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 }
+            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 },
         };
         vkDestroyImageView(device,views[i],0);
         vkCreateImageView(device,&v,0,&views[i]);
@@ -177,10 +238,13 @@ static void drawBegin(void){
     vkBeginCommandBuffer(command_buffer,&begin);
     VkRenderingAttachmentInfo attachment = {
         .type = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-        .image_view = views[image_index],
+        .image_view = msaa_view,
+        .resolve_mode        = VK_RESOLVE_MODE_AVERAGE_BIT,
+        .resolve_image_view   = views[image_index],
+        .resolve_image_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .image_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         .load_op = frame_new ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
-        .store_op = VK_ATTACHMENT_STORE_OP_STORE,
+        .store_op = VK_ATTACHMENT_STORE_OP_DONT_CARE,
         .clear_value.color.float32 = { 0,0,0,1 },
     };
     frame_new = false;
@@ -190,6 +254,7 @@ static void drawBegin(void){
         .layerCount = 1,
         .colorAttachmentCount = 1,
         .pColorAttachments = &attachment,
+        
     };
     vkCmdBeginRendering(command_buffer,&rendering_info);
     vkCmdSetScissor(command_buffer,0,1,&(VkRect2D){.extent = {g_surface.pixel_size.x,g_surface.pixel_size.y}});
@@ -279,8 +344,8 @@ static void pipelineCreate(Pipeline* pipeline,int vertex_memsize){
             .lineWidth = 1.0f
         },
         .multisample_state = &(VkPipelineMultisampleStateCreateInfo){
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-            .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
+            .type = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+            .rasterization_samples = VK_SAMPLE_COUNT_4_BIT,            
         },
         .color_blend_state = &(VkPipelineColorBlendStateCreateInfo){
             .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
@@ -328,6 +393,9 @@ void vulkanInit(void){
         {.name = STRING_LITERAL("vkGetPhysicalDeviceMemoryProperties"),.fn_ptr = (funcptr_t*)&vkGetPhysicalDeviceMemoryProperties},
         {.name = STRING_LITERAL("vkCreateImageView"),.fn_ptr = (funcptr_t*)&vkCreateImageView},
         {.name = STRING_LITERAL("vkDeviceWaitIdle"),.fn_ptr = (funcptr_t*)&vkDeviceWaitIdle},
+        {.name = STRING_LITERAL("vkCreateImage"),.fn_ptr = (funcptr_t*)&vkCreateImage},
+        {.name = STRING_LITERAL("vkBindImageMemory"),.fn_ptr = (funcptr_t*)&vkBindImageMemory},
+        {.name = STRING_LITERAL("vkGetImageMemoryRequirements"),.fn_ptr = (funcptr_t*)&vkGetImageMemoryRequirements},
         
         {.name = STRING_LITERAL("vkBeginCommandBuffer"),.fn_ptr = (funcptr_t*)&vkBeginCommandBuffer},
         {.name = STRING_LITERAL("vkEndCommandBuffer"),.fn_ptr = (funcptr_t*)&vkEndCommandBuffer},
@@ -396,9 +464,10 @@ void vulkanInit(void){
     uint32 n_device = countof(devices);
     vkEnumeratePhysicalDevices(instance,&n_device,devices);
     uint32 queue_count = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(devices[0],&queue_count,0);
+    physical_device = *devices;
+    vkGetPhysicalDeviceQueueFamilyProperties(physical_device,&queue_count,0);
     VkQueueFamilyProperties queue_properties[32];
-    vkGetPhysicalDeviceQueueFamilyProperties(devices[0],&queue_count,queue_properties);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical_device,&queue_count,queue_properties);
 
     uint32 queue_family = UINT32_MAX;
 
@@ -406,7 +475,7 @@ void vulkanInit(void){
         VkBool32 present_supported = false;
 
         vkGetPhysicalDeviceSurfaceSupportKHR(
-                                             devices[0],
+                                             physical_device,
                                              i,
                                              surface,
                                              &present_supported
@@ -422,7 +491,7 @@ void vulkanInit(void){
         }
     }
 #endif
-    vkGetPhysicalDeviceQueueFamilyProperties(devices[0],&queue_count,0);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical_device,&queue_count,0);
     
     char* dev_ext[] = { "VK_KHR_swapchain" };
     float priority = 1.0f;
@@ -444,7 +513,7 @@ void vulkanInit(void){
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &qi,
     };
-    vkCreateDevice(devices[0],&di,0,&device);
+    vkCreateDevice(physical_device,&di,0,&device);
     vkGetDeviceQueue(device,0,0,&queue);
 
     VkPipelineLayoutCreateInfo pipeline_info = {
@@ -455,7 +524,7 @@ void vulkanInit(void){
     
     VkSurfaceFormatKHR list[64];
     uint32 n = countof(list);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(devices[0],surface,&n,list);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device,surface,&n,list);
     format = list[0];
     for(uint32 i = n;i--;){
         if(list[i].format != VK_FORMAT_B8G8R8A8_UNORM)
@@ -470,7 +539,7 @@ void vulkanInit(void){
     pipelineCreate(&tile,sizeof(VertexTile));
     pipelineCreate(&quad,sizeof(Vertex));
     
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[0],surface,&capabilities);
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device,surface,&capabilities);
     
     VkSemaphoreCreateInfo semi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
 #if 0
@@ -505,20 +574,16 @@ void vulkanInit(void){
     };
 
     vkCreateBuffer(device,&bi,0,&vertex_buffer_handle);
-    void* memory;
+    
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device,vertex_buffer_handle,&req);
-    VkPhysicalDeviceMemoryProperties mem;
-    vkGetPhysicalDeviceMemoryProperties(devices[0],&mem);
-    uint32 want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    uint32 type = 0;
-    while(!(req.memoryTypeBits & (1u << type)) || (mem.memoryTypes[type].propertyFlags & want) != want)
-        type++;
+    int type = memoryTypeGet(&req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     VkMemoryAllocateInfo allocation_info = {
         .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
         .allocationSize = req.size,
-        .memoryTypeIndex = type
+        .memoryTypeIndex = type,
     };
+    void* memory;
     vkAllocateMemory(device,&allocation_info,0,&memory);
     vkBindBufferMemory(device,vertex_buffer_handle,memory,0);
     vkMapMemory(device,memory,0,~0,0,(void**)&mapped);
@@ -575,6 +640,10 @@ void vulkanRectangleLighting(Vector2 position,Vector2 size,float* color,int bord
             .color_2 = {color[3],color[4],color[5]},
             .color_3 = {color[6],color[7],color[8]},
             .color_4 = {color[9],color[10],color[11]},
+            .color_5 = {color[12],color[13],color[14]},
+            .color_6 = {color[15],color[16],color[17]},
+            .color_7 = {color[18],color[19],color[20]},
+            .color_8 = {color[21],color[22],color[23]},
         };
     }
     quadDraw(vertices,&tile,sizeof(VertexTile));
@@ -620,7 +689,7 @@ void vulkanSwapBuffers(void){
     vkCmdEndRendering(command_buffer);
 
     vertex_pointer = 0;
-
+#if 0
     VkImageMemoryBarrier b = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
         .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
@@ -632,7 +701,7 @@ void vulkanSwapBuffers(void){
         .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 },
     };
     vkCmdPipelineBarrier(command_buffer,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,0,0,0,1,&b);
-    
+#endif
     VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
         .commandBufferCount = 1,
@@ -659,19 +728,12 @@ void vulkanSwapBuffers(void){
 
 void vulkanViewportSet(void){
     vkDeviceWaitIdle(device);
-#if 0
-    pipelineCreate(&quad,sizeof(Vertex));
-    pipelineCreate(&tile,sizeof(VertexTile));
-#endif
-    //swapchainCreate();
 
-    // discard the half-recorded frame (the pool has the RESET_COMMAND_BUFFER bit)
     vkResetCommandBuffer(command_buffer,0);
     vertex_pointer = 0;
     vertex_counter = 0;
     current_pipeline = &quad;
 
-    //vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_deivce,surface,&capabilities);
     swapchainCreate();
     drawBegin();
 }

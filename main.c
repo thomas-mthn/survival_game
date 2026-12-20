@@ -114,13 +114,13 @@ static float camera_zoom = 10;
 static Item item_hold;
 static Item inventory[10] = {
 #if 1
-    {.count = 0xFF,.type = TILE_FARM},
-    {.count = 0xFF,.type = TILE_PLANT},
-    {.count = 0xFF,.type = TILE_DIRT},
-    {.count = 1,.type = ITEM_BUCKET},
-    {.count = 0xFF,.type = TILE_CHEST},
     {.count = 0xFF,.type = TILE_LIGHT},
-    {.count = 1,.type = ITEM_TORCH,.activated = true},
+    {.count = 0xFF,.type = TILE_COMBUSTION},
+    {.count = 0xFF,.type = ITEM_POWER_WIRE},
+    {.count = 0xFF,.type = TILE_COAL},
+    {.count = 1,.type = ITEM_BUCKET},
+    {.count = 0xFF,.type = TILE_LIGHT,},
+    {.count = 1,.type = ITEM_TORCH,.activated = true,.durability = 1},
     {.count = 0xFF,.type = TILE_METAL},
 #endif
 };
@@ -324,6 +324,9 @@ static void renderItem(Item* item,Vector2 position,bool gui,RenderTransformation
         renderSquare(position,0.025f,g_tile_static[item->type].color,transformation);
     }
     else{
+        if(item->durability > MATH_EPSILON && item->durability < 1 - MATH_EPSILON){
+            renderValueBar((Vector2){position.x,position.y - 0.035f},(Vector2){0.04f,0.01f},(Color){0.8f,0.2f,0.2f},item->durability,transformation);
+        }
         switch(item->item_type){
             case ITEM_BUCKET:{
                 renderChar((Vector2){position.x + 0.01f,position.y},'U',0.05f,(Color){0.7f,0.7f,0.7f},0.05f,transformation);
@@ -883,6 +886,27 @@ static Color lightingApply(Color color,Vector2 position){
     return (Color){color.r * lighting.r,color.g * lighting.g,color.b * lighting.b};
 }
 
+static Color lightingApplyNormal(Color color,Vector2 position,Vector2 normal){
+    if(!g_settings.lighting)
+        return color;
+    Color lighting = {0};
+    for(Light* light = light_list;light;light = light->next){
+        Tile* tile = tileGet(light->position.x,light->position.y);
+        Vector2 direction = vector2Direction(position,light->position);
+        float strength = vector2Dot(direction,normal);
+
+        if(strength < 0 || !tileLineOfSightCorner(position,light->position))
+            continue;
+
+        strength *= mathReciprocal((vector2DistanceSquare(position,light->position) + 1));
+        
+        lighting.r += light->color.r * strength;
+        lighting.g += light->color.g * strength;
+        lighting.b += light->color.b * strength;
+    }
+    return (Color){color.r * lighting.r,color.g * lighting.g,color.b * lighting.b};
+}
+
 static unsigned getTick(void){
     TimeSpec ts;
     systemTimeGet(&ts);
@@ -1305,11 +1329,21 @@ int main(void){
 
         for(int i = countof(inventory);i--;){
             Item* item = inventory + i;
-            if(item->item_type == ITEM_TORCH && item->activated)
-                item->durability -= 0.001f;
+            if(item->item_type == ITEM_TORCH && item->activated){
+                item->durability -= 0.0003f * g_time.frame_delta;
+                if(item->durability < 0){
+                    item->count = 0;
+                    item->type = ITEM_NONE;
+                }
+            }
         }
-        if(item_hold.item_type == ITEM_TORCH && item_hold.activated)
-            item_hold.durability -= 0.001f;        
+        if(item_hold.item_type == ITEM_TORCH && item_hold.activated){
+            item_hold.durability -= 0.0003f * g_time.frame_delta;
+            if(item_hold.durability < 0){
+                item_hold.count = 0;
+                item_hold.type = ITEM_NONE;
+            }
+        }
 
         //rendering
         int x_min = g_player.position.x - camera_zoom * g_surface.aspect_ratio.x;
@@ -1327,29 +1361,48 @@ int main(void){
                     continue;
                 }
 
-                if(g_settings.lighting){
-                    Vector2 corner_pos[] = {
-                        {x,y},
-                        {x,y + 1},
-                        {x + 1,y},
-                        {x + 1,y + 1},
-                    };
-                    Color lighting[countof(corner_pos)] = {0};
-                    for(int i = countof(corner_pos);i--;)
-                        lighting[i] = lightingApply(g_tile_static[tile->type].color,corner_pos[i]);
-                
-                    int border = 0;
-                    if(tile->type != TILE_AIR){
-                        for(int i = 9;i--;){
-                            if(i == 9 / 2)
-                                continue;
-                            int tx = x + i / 3 - 1;
-                            int ty = y + i % 3 - 1;
-                            int index = i < 9 / 2 ? i : i - 1;
-                            border |= (tileGet(tx,ty)->type == TILE_AIR) << index;
+                if(g_settings.lighting && tile->type != TILE_AIR){
+                    for(int i = 4;i--;){
+                        int tx = i / 2;
+                        int ty = i % 2;
+                        Vector2 corner_pos[] = {
+                            {x + tx * 0.5f,y + ty * 0.5f},
+                            {x + tx * 0.5f,y + 0.5f + ty * 0.5f},
+                            {x + tx * 0.5f + 0.5f,y + ty * 0.5f},
+                            {x + tx * 0.5f + 0.5f,y + 0.5f + ty * 0.5f},
+                        };
+                        Vector2 normals[] = {
+                            {-1,0},{0,-1},
+                            {-1,0},{0,1},
+                            {1,0},{0,-1},
+                            {1,0},{0,1},
+                        };
+                        Color lighting[countof(corner_pos) * 2] = {0};
+                        for(int j = countof(corner_pos);j--;){
+                            lighting[j * 2 + 0] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 0]);
+                            lighting[j * 2 + 1] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 1]);
                         }
+                
+                        int border = 0;
+#if 1
+                        if(tile->type != TILE_AIR){
+                            for(int j = countof(g_neighbours);j--;){
+                                border |= (tileGet(x + tx * 0.5f + g_neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + g_neighbours[j].y * 0.5f + 0.25f)->type == TILE_AIR) << j;
+                            }
+                            for(int j = countof(g_neighbours);j--;){
+                                Vector2i neighbours[] = {
+                                    { 1,1},
+                                    {-1,-1},
+                                    {-1, 1},
+                                    {1,-1},
+                                };
+                                border |= (tileGet(x + tx * 0.5f + neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + neighbours[j].y * 0.5f + 0.25f)->type == TILE_AIR) << j + 4;
+                            }
+                        }
+#endif
+                        Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
+                        renderTile(pos,tileSizeTransform(0.5f),lighting,border);
                     }
-                    renderTile(tile_pos,tileSizeTransform(1),lighting,border);
                 }
                 else{
                     switch(tile->type){
@@ -1540,11 +1593,11 @@ int main(void){
                         renderFrame(renderAspectratioTransform((Vector2){0,offset}),(Vector2){0.32f,0.09f},b_color,0.005f,RENDER_MIDDLE);
                         renderInventorySlot(recipy->cost + 0,(Vector2){-0.2f,offset},false,RENDER_MIDDLE);
                         renderInventorySlot(recipy->cost + 1,(Vector2){-0.05f,offset},false,RENDER_MIDDLE);
-                        renderChar(renderAspectratioTransform((Vector2){0.1f,0.0f + offset}),'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                        renderChar((Vector2){0.1f,0.0f + offset},'=',0.1f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                         renderInventorySlot(&recipy->result,(Vector2){0.2f,offset},false,RENDER_MIDDLE);
-                        renderString(renderAspectratioTransform((Vector2){-0.28f,offset + 0.11f}),itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                        renderString((Vector2){-0.28f,offset + 0.11f},itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                     }
-                    renderString(renderAspectratioTransform((Vector2){-0.27f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f}),(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                    renderString((Vector2){-0.355f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f},(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                 } break;
                 case MENU_PAUSE:{
                     
@@ -1556,10 +1609,10 @@ int main(void){
                         .size = console.index - console.buffer
                     };
                     float offset = -0.45f;
-                    renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                    renderString((Vector2){-0.45f,offset},command,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                     offset += 0.1f;
                     for(ConsoleContent* content = console.content;content;content = content->next){
-                        renderString(renderAspectratioTransform((Vector2){-0.45f,offset}),content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                        renderString((Vector2){-0.45f,offset},content->content,0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                         offset += 0.07f;
                         if(offset > 0.9f)
                             break;
