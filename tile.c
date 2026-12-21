@@ -41,6 +41,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
             .base_weight = 1.0f,
         },
         .unbreakable = true,
+        .floor = true,
     },
     [TILE_SOLID] = {
         .color = {0.3f,0.3f,0.3f},
@@ -53,23 +54,27 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .color = {0.6f,0.3f,0.1f},
         .grid_io = true,
         .grid_consumer = true,
-        .power_input = 0.0001f
+        .power_input = 0.0001f,
+        .low = true,
     },
     [TILE_COMBUSTION] = {
         .color = {0.3f,0.6f,0.5f},
         .grid_io = true,
         .grid_producer = true,
-        .power_output = 0.0005f
+        .power_output = 0.0005f,
+        .low = true,
     },
     [TILE_LIGHT] = {
         .color = {0.8f,0.55f,0.2f},
         .grid_io = true,
         .grid_consumer = true,
         .power_input = 0.00001f,
+        .low = true,
     },
     [TILE_POWER_POLE] = {
         .color = {0.7f,0.7f,0.3f},
         .grid_io = true,
+        .low = true,
     },
     [TILE_COAL] = {
         .color = {0.05f,0.05f,0.05f},
@@ -116,6 +121,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     [TILE_WATER] = {
         .color = {0.05f,0.3f,0.9f},
         .unbreakable = true,
+        .floor = true,
     },
     [TILE_GEYSER] = {
         .color = {0.9f,0.9f,0.9f},
@@ -127,6 +133,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     },
     [TILE_FARM] = {
         .color = {0.5f,0.3f,0.15f},
+        .low = true,
     },
     [TILE_DIRT] = {
         .color = {0.3f,0.2f,0.07f},
@@ -137,6 +144,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     },
     [TILE_CHEST] = {
         .color = {0.3f,0.2f,0.07f},
+        .low = true,
     },
     [TILE_WALL] = {
         .color = {0.6f,0.2f,0.1f},

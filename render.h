@@ -26,6 +26,8 @@ void renderValueBar(Vector2 position,Vector2 size,Color color,float value,Render
 void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color,RenderTransformation transformation);
 
 void renderTile(Vector2 position,float size,Color* lighting,int border);
+void renderFloor(Vector2 position,float size,Color* lighting);
+void renderTileLow(Vector2 position,float size,Color* lighting);
 
 void renderViewportSet(void);
 

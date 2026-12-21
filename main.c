@@ -114,7 +114,7 @@ static float camera_zoom = 10;
 static Item item_hold;
 static Item inventory[10] = {
 #if 1
-    {.count = 0xFF,.type = TILE_LIGHT},
+    {.count = 0xFF,.type = TILE_PLANT},
     {.count = 0xFF,.type = TILE_COMBUSTION},
     {.count = 0xFF,.type = ITEM_POWER_WIRE},
     {.count = 0xFF,.type = TILE_COAL},
@@ -777,7 +777,7 @@ static bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2){
     int n_it = mathAbs(mathFloor(position_2.x) - ray.square_pos.x) + mathAbs(mathFloor(position_2.y) - ray.square_pos.y);
     for(int j = n_it;j--;){
         Tile* tile = tileGet(ray.square_pos.x,ray.square_pos.y);
-        if(tile->type != TILE_AIR)
+        if(g_tile_static[tile->type].floor != TILE_AIR && !g_tile_static[tile->type].low)
             return false;
         rayIterate(&ray);
     }
@@ -796,7 +796,7 @@ static bool lineOfSight(Vector2 position_1,Vector2 position_2){
             continue;
         }
         Tile* tile = tileGet(ray.square_pos.x,ray.square_pos.y);
-        if(tile->type != TILE_AIR)
+        if(g_tile_static[tile->type].floor && !g_tile_static[tile->type].low)
             return false;
         rayIterate(&ray);
     }
@@ -905,6 +905,48 @@ static Color lightingApplyNormal(Color color,Vector2 position,Vector2 normal){
         lighting.b += light->color.b * strength;
     }
     return (Color){color.r * lighting.r,color.g * lighting.g,color.b * lighting.b};
+}
+
+structure(LightHash){
+    uint32 hash;
+    uint32 update_tick;
+    Color luminance;
+};
+
+static LightHash lighting_hashtable[0x4000];
+
+static LightHash* lightingGet(uint32 light_hash){
+    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
+    uint32 update_tick = g_time.tick - lighting->update_tick;
+    LightHash* update_dated = lighting;
+    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
+        if(lighting->hash == light_hash)
+            return lighting;
+        if(lighting->hash){
+            lighting = lighting_hashtable + i % countof(lighting_hashtable);
+            if(g_time.tick - lighting->update_tick > update_tick){
+                update_tick = g_time.tick - lighting->update_tick;
+                update_dated = lighting;
+            }
+            continue;
+        }
+        return lighting;
+    }
+    return update_dated;
+}
+
+static LightHash* lightingGetRead(uint32 light_hash){
+    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
+    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
+        if(lighting->hash == light_hash)
+            return lighting;
+        if(lighting->hash){
+            lighting = lighting_hashtable + i % countof(lighting_hashtable);
+            continue;
+        }
+        return lighting;
+    }
+    return 0;
 }
 
 static unsigned getTick(void){
@@ -1361,33 +1403,110 @@ int main(void){
                     continue;
                 }
 
-                if(g_settings.lighting && tile->type != TILE_AIR){
-                    for(int i = 4;i--;){
-                        int tx = i / 2;
-                        int ty = i % 2;
+                if(g_settings.lighting){
+                    if(g_tile_static[tile->type].low){
                         Vector2 corner_pos[] = {
-                            {x + tx * 0.5f,y + ty * 0.5f},
-                            {x + tx * 0.5f,y + 0.5f + ty * 0.5f},
-                            {x + tx * 0.5f + 0.5f,y + ty * 0.5f},
-                            {x + tx * 0.5f + 0.5f,y + 0.5f + ty * 0.5f},
+                            {x,y},
+                            {x,y + 1},
+                            {x + 1,y},
+                            {x + 1,y + 1},
                         };
-                        Vector2 normals[] = {
-                            {-1,0},{0,-1},
-                            {-1,0},{0,1},
-                            {1,0},{0,-1},
-                            {1,0},{0,1},
-                        };
-                        Color lighting[countof(corner_pos) * 2] = {0};
-                        for(int j = countof(corner_pos);j--;){
-                            lighting[j * 2 + 0] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 0]);
-                            lighting[j * 2 + 1] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 1]);
-                        }
-                
-                        int border = 0;
-#if 1
-                        if(tile->type != TILE_AIR){
+                        Color lighting[countof(corner_pos)] = {0};
+                        for(int j = countof(corner_pos);j--;)
+                            lighting[j] = lightingApply(g_tile_static[tile->type].color,corner_pos[j]);
+                        Vector2 pos = tilePositionTransform((Vector2){x + 0.5f,y + 0.5f});
+                        renderTileLow(pos,tileSizeTransformFloat(1.0f),lighting);
+                    }
+                    else{
+                        for(int i = 4;i--;){
+                            int tx = i / 2;
+                            int ty = i % 2;
+                            Vector2 corner_pos[] = {
+                                {x + tx * 0.5f,y + ty * 0.5f},
+                                {x + tx * 0.5f,y + 0.5f + ty * 0.5f},
+                                {x + tx * 0.5f + 0.5f,y + ty * 0.5f},
+                                {x + tx * 0.5f + 0.5f,y + 0.5f + ty * 0.5f},
+                            };
+                            TileStatic* tile_s = g_tile_static + tile->type;
+                            if(tile_s->floor){
+                                Color lighting[countof(corner_pos)] = {0};
+                                for(int j = countof(corner_pos);j--;){
+                                    lighting[j] = lightingApply(g_tile_static[tile->type].color,corner_pos[j]);
+                                    int area = 7;
+                                    for(int k = area * area;k--;){
+                                        int tx2 = x + k / area - area / 2;
+                                        int ty2 = y + k % area - area / 2;
+                                        Tile* neighbour = tileGet(tx2,ty2);
+                                        
+                                        if(!tile_s->floor || g_tile_static[neighbour->type].low)
+                                            continue;
+                                        
+                                        for(int m = 4;m--;){
+                                            Vector2 position = {tx2 + 0.25f + (m / 2) * 0.5f,ty2 + 0.25f + (m % 2) * 0.5f};
+                                            Vector2 direction = vector2Direction(position,corner_pos[j]);
+                                            if(!lineOfSight(position,corner_pos[j]))
+                                                continue;
+                                            Vector2 normals[] = {
+                                                {-1,0},
+                                                {0,-1},
+                                                {0,1},
+                                                {1,0},
+                                            };
+                                        
+                                            for(int l = countof(normals);l--;){
+                                                float strength = vector2Dot(normals[l],direction);
+                                                if(strength < 0)
+                                                    continue;
+                                                strength *= mathReciprocal((vector2DistanceSquare(corner_pos[j],(Vector2){tx2 + 0.25f + (m / 2) * 0.5f,ty2 + 0.25f + (m % 2) * 0.5f}) + 1));
+                                                strength *= 0.125f;
+
+                                                unsigned hash = mathHash(((tx2 * 2 + m / 2) & 0x3FFFu) << 17 | ((ty2 * 2 + m % 2) & 0x7FFFu) << 2 | l | 0x80000000);
+                                                LightHash* lighting_hash = lightingGetRead(hash);
+                                                if(!lighting_hash)
+                                                    continue;
+                                                lighting[j].r += lighting_hash->luminance.r * strength;
+                                                lighting[j].g += lighting_hash->luminance.g * strength;
+                                                lighting[j].b += lighting_hash->luminance.b * strength;
+                                            }
+                                        }
+                                    }
+                                }
+                                
+                                Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
+                                renderFloor(pos,tileSizeTransformFloat(0.5f),lighting);
+                                continue;
+                            }
+                            Vector2 normals[] = {
+                                {-1,0},{0,-1},
+                                {-1,0},{0,1},
+                                {1,0},{0,-1},
+                                {1,0},{0,1},
+                            };
+                            Color lighting[countof(corner_pos) * 2] = {0};
+                            for(int j = countof(corner_pos);j--;){
+                                lighting[j * 2 + 0] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 0]);
+                                lighting[j * 2 + 1] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 1]);
+                            }
+                            int c_indices[][2] = {{0,2},{1,5},{3,7},{4,6}};
+                            for(int j = countof(c_indices);j--;){
+                                unsigned hash = mathHash(((x * 2 + tx) & 0x3FFFu) << 17 | ((y * 2 + ty) & 0x7FFFu) << 2 | j | 0x80000000);
+
+                                LightHash* lighting_hash = lightingGet(hash);
+                                lighting_hash->hash = hash;
+                                
+                                lighting_hash->update_tick = g_time.tick;
+                                lighting_hash->luminance.r = (lighting[c_indices[j][0]].r + lighting[c_indices[j][1]].r) * 0.5f;
+                                lighting_hash->luminance.g = (lighting[c_indices[j][0]].g + lighting[c_indices[j][1]].g) * 0.5f;
+                                lighting_hash->luminance.b = (lighting[c_indices[j][0]].b + lighting[c_indices[j][1]].b) * 0.5f; 
+                            }
+                            
+                            int border = 0;
+
                             for(int j = countof(g_neighbours);j--;){
-                                border |= (tileGet(x + tx * 0.5f + g_neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + g_neighbours[j].y * 0.5f + 0.25f)->type == TILE_AIR) << j;
+                                Tile* neighbour = tileGet(x + tx * 0.5f + g_neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + g_neighbours[j].y * 0.5f + 0.25f);
+                                if(neighbour == tile)
+                                    continue;
+                                border |= (neighbour->type == TILE_AIR || g_tile_static[neighbour->type].low) << j;
                             }
                             for(int j = countof(g_neighbours);j--;){
                                 Vector2i neighbours[] = {
@@ -1398,10 +1517,12 @@ int main(void){
                                 };
                                 border |= (tileGet(x + tx * 0.5f + neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + neighbours[j].y * 0.5f + 0.25f)->type == TILE_AIR) << j + 4;
                             }
+
+                            if(border){
+                                Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
+                                renderTile(pos,tileSizeTransform(0.5f),lighting,border);
+                            }
                         }
-#endif
-                        Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
-                        renderTile(pos,tileSizeTransform(0.5f),lighting,border);
                     }
                 }
                 else{
@@ -1636,4 +1757,5 @@ int main(void){
         light_list = 0;
         memoryArenaFree(&g_arena_frame);
     }
+
 }

@@ -77,6 +77,16 @@ void renderTile(Vector2 position,float size,Color* lighting,int border){
         openglRectangleLighting(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
 }
 
+void renderFloor(Vector2 position,float size,Color* lighting){
+    position = renderAspectratioTransform(position);
+    vulkanRenderFloor(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting);
+}
+
+void renderTileLow(Vector2 position,float size,Color* lighting){
+    position = renderAspectratioTransform(position);
+    vulkanRenderTileLow(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting);
+}
+
 void renderChar(Vector2 position,char c,float scale,Color color,float thickness,RenderTransformation transformation){
     FontChar* font_char = g_vector_font + c;
     for(int i = 0;font_char->position[i][0];i++){

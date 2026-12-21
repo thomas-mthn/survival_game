@@ -127,6 +127,8 @@ structure(TileStatic){
     bool grid_consumer : 1;
     bool grid_producer : 1;
     bool unbreakable : 1;
+    bool low : 1;
+    bool floor : 1;
 };
 
 float tileNeighbourInfluence(TileType neighbour_type,RuleSet ruleset,float weight);

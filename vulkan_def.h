@@ -918,10 +918,10 @@ structure(VkCommandBufferInheritanceInfo){
 };
 
 structure(VkCommandBufferBeginInfo){
-    VkStructureType                          sType;
-    const void*                              pNext;
+    VkStructureType                          type;
+    const void*                              next;
     VkCommandBufferUsageFlags                flags;
-    const VkCommandBufferInheritanceInfo*    pInheritanceInfo;
+    const VkCommandBufferInheritanceInfo*    inheritance_info;
 };
 
 typedef enum{
@@ -1210,16 +1210,16 @@ typedef enum{
 } VkRenderingFlags;
 
 structure(VkRenderingInfo){
-    VkStructureType                     sType;
-    void*                         pNext;
+    VkStructureType                     type;
+    void*                         next;
     VkRenderingFlags                    flags;
-    VkRect2D                            renderArea;
-    uint32                            layerCount;
-    uint32                           viewMask;
-    uint32                            colorAttachmentCount;
-    VkRenderingAttachmentInfo*    pColorAttachments;
-    VkRenderingAttachmentInfo*    pDepthAttachment;
-    VkRenderingAttachmentInfo*    pStencilAttachment;
+    VkRect2D                            render_area;
+    uint32                            layer_count;
+    uint32                           view_mask;
+    uint32                            n_color_attachment;
+    VkRenderingAttachmentInfo*    color_attachments;
+    VkRenderingAttachmentInfo*    depth_attachment;
+    VkRenderingAttachmentInfo*    stencil_attachment;
 };
 
 typedef enum VkImageViewType {
