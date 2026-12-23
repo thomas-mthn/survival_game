@@ -805,7 +805,6 @@ void vulkanViewportSet(void){
     vkResetCommandBuffer(command_buffer,0);
     vertex_pointer = 0;
     vertex_counter = 0;
-    current_pipeline = &pipeline_quad;
 
     swapchainCreate();
     drawBegin();

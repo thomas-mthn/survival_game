@@ -3,12 +3,11 @@
 
 #include "langext.h"
 #include "string.h"
+#include "powergrid.h"
 
 structure(Color){
     float r,g,b;
 };
-
-structure(PowerGrid);
 
 #define CHUNK_WIDTH (1u << 4u)
 #define CHUNK_SIZE (CHUNK_WIDTH * CHUNK_WIDTH)
@@ -51,6 +50,7 @@ typedef enum{
 #define X(name) ITEM_##name,
     ITEM_LIST
 #undef X
+    ITEM_ESIZE
 } ItemType;
 
 structure(Item){
@@ -62,6 +62,10 @@ structure(Item){
     int count;
     float durability;
     bool activated : 1;
+};
+
+structure(ItemStatic){
+    bool single;
 };
 
 structure(TileChest){
@@ -129,6 +133,7 @@ structure(TileStatic){
     bool unbreakable : 1;
     bool low : 1;
     bool floor : 1;
+    bool placeable : 1;
 };
 
 float tileNeighbourInfluence(TileType neighbour_type,RuleSet ruleset,float weight);
@@ -153,5 +158,5 @@ String itemNameGet(int type);
 extern String g_tile_names[];
 extern String g_item_names[];
 extern TileStatic g_tile_static[];
-
+extern ItemStatic g_item_static[];
 #endif

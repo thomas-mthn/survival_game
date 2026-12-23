@@ -9,11 +9,6 @@
 #define FLOW_FACTOR 0.003f
 #define PLAYER_SIZE 0.3f
 
-structure(Vector2i){
-    int x;
-    int y;
-};
-
 structure(Surface){
     int screen;
     size_t window;
@@ -41,6 +36,9 @@ bool inventoryAdd(Item item);
 bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1_size,float square2_size);
 unsigned randomSeed(void);
 
+bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2);
+bool lineOfSight(Vector2 position_1,Vector2 position_2);
+
 extern Surface g_surface;
 extern MemoryArena g_arena_frame;
 extern MemoryArena g_arena_world;
@@ -48,6 +46,7 @@ extern AllocatorFreeList g_allocator_world;
 extern Settings g_settings;
 extern GameTime g_time;
 extern unsigned g_random_seed;
+extern float g_camera_zoom;
 
 static Vector2i g_neighbours[] = {
     { 1,0},

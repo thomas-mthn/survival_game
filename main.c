@@ -12,6 +12,8 @@
 #include "render.h"
 #include "tile.h"
 #include "entity.h"
+#include "lighting.h"
+#include "powergrid.h"
 
 Surface g_surface = {
     
@@ -72,33 +74,6 @@ Settings g_settings = {
     .vulkan = true,
 };
 
-structure(Tile);
-
-structure(PowerConnection){
-    PowerConnection* next;
-    Tile* tile_source;
-    Tile* tile_desination;
-    Vector2i source;
-    Vector2i destination;
-};
-
-structure(TileNode){
-    TileNode* next;
-    Tile* tile;
-    Vector2i position;
-};
-
-structure(PowerGrid){
-    PowerGrid* next;
-    MemoryArena arena;
-    TileNode* consumers;
-    TileNode* producers;
-    PowerConnection* connection_list;
-    float satisfaction;
-};
-
-static PowerGrid* powergrid_list;
-
 structure(GasStatic){
     Color color;
 };
@@ -109,7 +84,7 @@ static GasStatic gas_static[] = {
     [GAS_BEE_GAS] = {.color = {0.8f,0.8f,0.2f}},
 };
 
-static float camera_zoom = 10;
+float g_camera_zoom = 10;
 
 static Item item_hold;
 static Item inventory[10] = {
@@ -198,27 +173,27 @@ static void rayIterate(Ray* ray){
 }
 
 static float tileSizeTransformFloat(float size){
-    return size / camera_zoom * 0.5f;
+    return size / g_camera_zoom * 0.5f;
 }
 
 static Vector2 tileSizeTransformVector2(Vector2 size){
-    return (Vector2){size.x / camera_zoom * 0.5f,size.y / camera_zoom * 0.5f};
+    return (Vector2){size.x / g_camera_zoom * 0.5f,size.y / g_camera_zoom * 0.5f};
 }
 
 #define tileSizeTransform(X) generic((X),Vector2: tileSizeTransformVector2, default: tileSizeTransformFloat)(X)
 
 Vector2 tilePositionTransform(Vector2 position){
     return (Vector2){
-        (position.x - g_player.position.x) / camera_zoom,
-        (position.y - g_player.position.y) / camera_zoom
+        (position.x - g_player.position.x) / g_camera_zoom,
+        (position.y - g_player.position.y) / g_camera_zoom
     };
 }
 
 static Vector2 renderPositionTransform(Vector2 position){
     position = renderAspectratioReTransform(position);
     return (Vector2){
-        position.x * camera_zoom + g_player.position.x,
-        position.y * camera_zoom + g_player.position.y
+        position.x * g_camera_zoom + g_player.position.x,
+        position.y * g_camera_zoom + g_player.position.y
     };
 }
 
@@ -308,15 +283,6 @@ void physicsTick(Vector2* position,Vector2* velocity,float size){
     float friction_y = friction[0] ? 2.0f : water[0] ? 5.0f : 0.95f;
     velocity->x *= 1 / (1 + g_time.frame_delta * friction_x);
     velocity->y *= 1 / (1 + g_time.frame_delta * friction_y);
-}
-
-static float gasPressure(Tile* tile){
-    float pressure = 0;
-    for(int i = GAS_ESIZE;i--;){
-        TileAir* air = tile->data;
-        pressure += air->gasses[i].amount;
-    }
-    return pressure;
 }
 
 static void renderItem(Item* item,Vector2 position,bool gui,RenderTransformation transformation){
@@ -460,13 +426,17 @@ static bool craftingCraftable(CraftingRecipy recipy){
     return !recipy.cost[0].count  && !recipy.cost[1].count;
 }
 
+#define CRAFT_BOX_SIZE 0.25f
+
 static void mouseLeftClick(void){
     switch(menu_state){
         case MENU_CRAFT:{
             CraftingRecipy recipy;
-            int recipy_index = countof(crafting_recipies);
-            while(recipy_index--){
-                float offset = recipy_index * 0.2f - (countof(crafting_recipies) - 1) * 0.1f;
+            int recipy_index;
+            for(int i = N_PAGE_RECIPY;i--;){
+                recipy_index = i + crafting_menu_page * N_PAGE_RECIPY;
+                float offset = i * CRAFT_BOX_SIZE - (N_PAGE_RECIPY - 1) * CRAFT_BOX_SIZE / 2;
+                offset = -offset;
                 if(intersectRectanglePoint(renderAspectratioTransform((Vector2){0,offset}),renderAspectratioTransform((Vector2){0.32f,0.09f}),cursor_position)){
                     recipy = crafting_recipies[recipy_index];
                     goto purchase;
@@ -569,106 +539,8 @@ static void mouseLeftClick(void){
                         wire_block1.position.y = position.y;
                     }
                     else{
-                        Vector2 f_pos[] = {
-                            {wire_block1.position.x,wire_block1.position.y},
-                            {mathFloor(position.x),mathFloor(position.y)},
-                        };
-                        if(vector2DistanceSquare(f_pos[0],f_pos[1]) > 12.0f)
+                        if(!powerGridWireAdd((Vector2i){mathFloor(position.x),mathFloor(position.y)},wire_block1.position))
                             break;
-                        Tile* source = tileGet(wire_block1.position.x,wire_block1.position.y);
-                        PowerGrid* grid_source = tilePowerGridGet(source);
-                        PowerGrid* grid_tile = tilePowerGridGet(tile);
-                        int n_grid = !!grid_source + !!grid_tile;
-                        PowerGrid* grid_append;
-                        if(n_grid == 0){
-                            PowerGrid* grid = memoryAllocateZero(sizeof *grid);
-                            grid->next = powergrid_list;
-                            powergrid_list = grid;
-                            grid_append = grid;
-                        }
-                        else if(n_grid == 1 || grid_source == grid_tile){
-                            grid_append = grid_source ? grid_source : grid_tile;
-                        }
-                        else{
-                            PowerGrid* grid = grid_source;
-                            for(PowerConnection* connection = grid_tile->connection_list;connection;connection = connection->next){
-                                tilePowerGridSet(connection->tile_desination,grid);
-                                tilePowerGridSet(connection->tile_source,grid);
-                                PowerConnection* c_new = memoryArenaAllocateZero(&grid->arena,sizeof *c_new);
-                                *c_new = *connection;
-                                c_new->next = grid->connection_list;
-                                grid->connection_list = c_new;
-                            }
-                            for(TileNode* node = grid_tile->consumers;node;node = node->next){
-                                TileNode* node_new = memoryArenaAllocateZero(&grid->arena,sizeof *node_new);
-                                *node_new = *node;
-                                node_new->next = grid->consumers;
-                                grid->consumers = node_new;
-                            }
-                            for(TileNode* node = grid_tile->producers;node;node = node->next){
-                                TileNode* node_new = memoryArenaAllocateZero(&grid->arena,sizeof *node_new);
-                                *node_new = *node;
-                                node_new->next = grid->producers;
-                                grid->producers = node_new;                    
-                            }
-                            if(powergrid_list == grid_tile){
-                                powergrid_list = powergrid_list->next;
-                            }
-                            else{
-                                for(PowerGrid* g = powergrid_list;g->next;g = g->next){
-                                    if(g->next != grid_tile)
-                                        continue;
-                                    g->next = g->next->next;
-                                    break;
-                                }
-                            }
-                            memoryArenaFree(&grid_tile->arena);
-                            memoryFree(grid_tile);
-                            grid_append = grid;
-                        }
-                        PowerConnection* connection = memoryArenaAllocateZero(&grid_append->arena,sizeof *connection);
-                        connection->tile_desination = tile;
-                        connection->tile_source = source;
-                        connection->source = wire_block1.position;
-                        connection->destination = (Vector2i){mathFloor(position.x),mathFloor(position.y)};
-                        connection->next = grid_append->connection_list;
-                        grid_append->connection_list = connection;
-
-                        if(!grid_tile){
-                            grid_tile = grid_append;
-                            if(tile_s->grid_consumer){
-                                TileNode* node = memoryArenaAllocateZero(&grid_append->arena,sizeof *node);
-                                node->tile = tile;
-                                node->position = (Vector2i){position.x,position.y};
-                                node->next = grid_append->consumers;
-                                grid_append->consumers = node;
-                            }
-                            if(tile_s->grid_producer){
-                                TileNode* node = memoryArenaAllocateZero(&grid_append->arena,sizeof *node);
-                                node->tile = tile;
-                                node->position = (Vector2i){position.x,position.y};
-                                node->next = grid_append->producers;
-                                grid_append->producers = node;
-                            }
-                        }
-                        if(!grid_source){
-                            grid_source = grid_append;
-                            TileStatic* source_s = g_tile_static + source->type;
-                            if(source_s->grid_consumer){
-                                TileNode* node = memoryArenaAllocateZero(&grid_append->arena,sizeof *node);
-                                node->tile = source;
-                                node->position = wire_block1.position;
-                                node->next = grid_append->consumers;
-                                grid_append->consumers = node;
-                            }
-                            if(source_s->grid_producer){
-                                TileNode* node = memoryArenaAllocateZero(&grid_append->arena,sizeof *node);
-                                node->tile = source;
-                                node->position = wire_block1.position;
-                                node->next = grid_append->producers;
-                                grid_append->producers = node;
-                            }
-                        }
                     }
                     wire_block1.exist ^= true;
                 } break;
@@ -741,7 +613,7 @@ static void mouseLeftClick(void){
                             }
                         } break;
                         case TILE_AIR:{
-                            if(item_hold.type >= TILE_ESIZE)
+                            if(item_hold.type >= TILE_ESIZE || !g_tile_static[item_hold.tile_type].placeable)
                                 break;
                             tileSet(tile,item_hold.type);
                             item_hold.count -= 1;
@@ -753,19 +625,11 @@ static void mouseLeftClick(void){
     }
 }    
 
-structure(Light){
-    Light* next;
-    Vector2 position;
-    Color color;
-};
-
-static Light* light_list;
-
 static void inputMouseSet(Key button,bool value){
     g_key[button / 8] = g_key[button / 8] & ~(1 << button % 8) | value << button % 8;
 }
 
-static bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2){
+bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2){
     Vector2 dir = vector2Direction(position_1,position_2);
     Vector2 begin_pos = {position_1.x,position_1.y};
 
@@ -784,7 +648,7 @@ static bool tileLineOfSightCorner(Vector2 position_1,Vector2 position_2){
     return true;
 }
 
-static bool lineOfSight(Vector2 position_1,Vector2 position_2){
+bool lineOfSight(Vector2 position_1,Vector2 position_2){
     Vector2 dir = vector2Direction(position_1,position_2);
     Vector2 begin_pos = {position_1.x,position_1.y};
     Ray ray = rayInit(begin_pos,dir);
@@ -796,7 +660,7 @@ static bool lineOfSight(Vector2 position_1,Vector2 position_2){
             continue;
         }
         Tile* tile = tileGet(ray.square_pos.x,ray.square_pos.y);
-        if(g_tile_static[tile->type].floor && !g_tile_static[tile->type].low)
+        if(!g_tile_static[tile->type].floor && !g_tile_static[tile->type].low)
             return false;
         rayIterate(&ray);
     }
@@ -869,86 +733,6 @@ static String commands[] = {
 #undef X
 };
 
-static Color lightingApply(Color color,Vector2 position){
-    if(!g_settings.lighting)
-        return color;
-    Color lighting = {0};
-    for(Light* light = light_list;light;light = light->next){
-        Tile* tile = tileGet(light->position.x,light->position.y);
-        if(!tileLineOfSightCorner(position,light->position))
-            continue;
-        float strength = mathReciprocal((vector2DistanceSquare(position,light->position) + 1));
-
-        lighting.r += light->color.r * strength;
-        lighting.g += light->color.g * strength;
-        lighting.b += light->color.b * strength;
-    }
-    return (Color){color.r * lighting.r,color.g * lighting.g,color.b * lighting.b};
-}
-
-static Color lightingApplyNormal(Color color,Vector2 position,Vector2 normal){
-    if(!g_settings.lighting)
-        return color;
-    Color lighting = {0};
-    for(Light* light = light_list;light;light = light->next){
-        Tile* tile = tileGet(light->position.x,light->position.y);
-        Vector2 direction = vector2Direction(position,light->position);
-        float strength = vector2Dot(direction,normal);
-
-        if(strength < 0 || !tileLineOfSightCorner(position,light->position))
-            continue;
-
-        strength *= mathReciprocal((vector2DistanceSquare(position,light->position) + 1));
-        
-        lighting.r += light->color.r * strength;
-        lighting.g += light->color.g * strength;
-        lighting.b += light->color.b * strength;
-    }
-    return (Color){color.r * lighting.r,color.g * lighting.g,color.b * lighting.b};
-}
-
-structure(LightHash){
-    uint32 hash;
-    uint32 update_tick;
-    Color luminance;
-};
-
-static LightHash lighting_hashtable[0x4000];
-
-static LightHash* lightingGet(uint32 light_hash){
-    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
-    uint32 update_tick = g_time.tick - lighting->update_tick;
-    LightHash* update_dated = lighting;
-    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
-        if(lighting->hash == light_hash)
-            return lighting;
-        if(lighting->hash){
-            lighting = lighting_hashtable + i % countof(lighting_hashtable);
-            if(g_time.tick - lighting->update_tick > update_tick){
-                update_tick = g_time.tick - lighting->update_tick;
-                update_dated = lighting;
-            }
-            continue;
-        }
-        return lighting;
-    }
-    return update_dated;
-}
-
-static LightHash* lightingGetRead(uint32 light_hash){
-    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
-    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
-        if(lighting->hash == light_hash)
-            return lighting;
-        if(lighting->hash){
-            lighting = lighting_hashtable + i % countof(lighting_hashtable);
-            continue;
-        }
-        return lighting;
-    }
-    return 0;
-}
-
 static unsigned getTick(void){
     TimeSpec ts;
     systemTimeGet(&ts);
@@ -1014,12 +798,12 @@ int main(void){
                             mouseLeftClick();
                         } break;
                         case MOUSE_SCROLL_DOWN:{
-                            camera_zoom *= 1.1f;
-                            camera_zoom = mathMin(camera_zoom,100);
+                            g_camera_zoom *= 1.1f;
+                            g_camera_zoom = mathMin(g_camera_zoom,100);
                         } break;
                         case MOUSE_SCROLL_UP:{
-                            camera_zoom *= 0.9f;
-                            camera_zoom = mathMax(camera_zoom,3);
+                            g_camera_zoom *= 0.9f;
+                            g_camera_zoom = mathMax(g_camera_zoom,3);
                         } break;
                     }
                 } break;
@@ -1226,67 +1010,7 @@ int main(void){
         }
         
         entityTick();
-
-        for(PowerGrid* grid = powergrid_list;grid;grid = grid->next){
-            float input = 0;
-            float output = 0;
-            for(TileNode* node = grid->producers;node;node = node->next){
-                TilePowerIO* combustion = node->tile->data;
-                float power = mathMin(g_tile_static[node->tile->type].power_output,combustion->fuel);
-                if(power <= 0)
-                    continue;
-                output += power;
-            }
-            for(TileNode* node = grid->consumers;node;node = node->next){
-                float need;
-                switch(node->tile->type){
-                    case TILE_GENERATOR_GAS:{
-                        need = 0;
-                        for(int i = countof(g_neighbours);i--;){
-                            Tile* neighbour = tileGet(node->position.x + g_neighbours[i].x,node->position.y + g_neighbours[i].y);
-                            float pressure = gasPressure(neighbour);
-                            pressure *= 0.25f;
-                            need += mathMax(0.25f - pressure,0);
-                        }
-                    } break;
-                    default:{
-                        need = 1;
-                    } break;
-                }
-                input += g_tile_static[node->tile->type].power_input * need;
-            }
-            float input_fraction = output ? mathMin(output / input,1) : 0;
-            float output_fraction = input ? mathMin(input / output,1) : 0;
-            for(TileNode* node = grid->producers;node;node = node->next){
-                TilePowerIO* combustion = node->tile->data;
-                combustion->fuel -= g_tile_static[node->tile->type].power_output * output_fraction;
-                combustion->fuel = mathMax(combustion->fuel,0);
-            }
-            for(TileNode* node = grid->consumers;node;node = node->next){
-                switch(node->tile->type){
-                    case TILE_GENERATOR_GAS:{
-                        for(int i = countof(g_neighbours);i--;){
-                            Tile* neighbour = tileGet(node->position.x + g_neighbours[i].x,node->position.y + g_neighbours[i].y);
-                            if(neighbour->type != TILE_AIR)
-                                continue;
-                            TileAir* air = neighbour->data;
-                            if(air->gasses[GAS_BREATH].amount > 1)
-                                continue;
-                            air->gasses[GAS_BREATH].amount = mathMix(air->gasses[GAS_BREATH].amount,1,0.0005f * input_fraction);
-                        }
-                        node->tile->temperature += 0.01f * input_fraction;
-                    } break;
-                    case TILE_LIGHT:{
-                        Light* light = memoryArenaAllocate(&g_arena_frame,sizeof *light);
-                        light->color = (Color){10.0f,7.0f,2.0f};
-                        light->position = (Vector2){node->position.x + 0.5f,node->position.y + 0.5f};
-                        light->next = light_list;
-                        light_list = light;
-                    } break;
-                }
-            }
-            grid->satisfaction = input_fraction;
-        }
+        powerGridTick();
 
         Tile* g_player_tile = tileGet(g_player.position.x,g_player.position.y);
         if(g_player_tile->type == TILE_AIR){
@@ -1349,22 +1073,14 @@ int main(void){
         }
 
         if(item_hold.item_type == ITEM_TORCH && item_hold.activated){
-            Light* light = memoryArenaAllocate(&g_arena_frame,sizeof *light);
-            light->color = (Color){10.0f,7.0f,3.0f};
-            light->position = g_player.position;
-            light->next = light_list;
-            light_list = light;
+            lightingListAdd(g_player.position,(Color){10.0f,7.0f,3.0f});
         }
         else{
             for(int i = countof(inventory);i--;){
                 Item* item = inventory + i;
                 if(item->type != ITEM_TORCH || !item->activated)
                     continue;
-                Light* light = memoryArenaAllocate(&g_arena_frame,sizeof *light);
-                light->color = (Color){10.0f,7.0f,3.0f};
-                light->position = g_player.position;
-                light->next = light_list;
-                light_list = light;
+                lightingListAdd(g_player.position,(Color){10.0f,7.0f,3.0f});
                 break;
             }
         }
@@ -1388,10 +1104,10 @@ int main(void){
         }
 
         //rendering
-        int x_min = g_player.position.x - camera_zoom * g_surface.aspect_ratio.x;
-        int x_max = g_player.position.x + camera_zoom * g_surface.aspect_ratio.x;
-        int y_min = g_player.position.y - camera_zoom * g_surface.aspect_ratio.y;
-        int y_max = g_player.position.y + camera_zoom * g_surface.aspect_ratio.y;
+        int x_min = g_player.position.x - g_camera_zoom * g_surface.aspect_ratio.x;
+        int x_max = g_player.position.x + g_camera_zoom * g_surface.aspect_ratio.x;
+        int y_min = g_player.position.y - g_camera_zoom * g_surface.aspect_ratio.y;
+        int y_max = g_player.position.y + g_camera_zoom * g_surface.aspect_ratio.y;
 
         for(int x = x_min - 1;x <= x_max;x++){
             for(int y = y_min - 1;y <= y_max;y++){
@@ -1412,8 +1128,12 @@ int main(void){
                             {x + 1,y + 1},
                         };
                         Color lighting[countof(corner_pos)] = {0};
-                        for(int j = countof(corner_pos);j--;)
-                            lighting[j] = lightingApply(g_tile_static[tile->type].color,corner_pos[j]);
+                        for(int j = countof(corner_pos);j--;){
+                            lighting[j] = lightingApply(corner_pos[j]);
+                            lighting[j].r *= g_tile_static[tile->type].color.r;
+                            lighting[j].g *= g_tile_static[tile->type].color.g;
+                            lighting[j].b *= g_tile_static[tile->type].color.b;
+                        }
                         Vector2 pos = tilePositionTransform((Vector2){x + 0.5f,y + 0.5f});
                         renderTileLow(pos,tileSizeTransformFloat(1.0f),lighting);
                     }
@@ -1431,73 +1151,30 @@ int main(void){
                             if(tile_s->floor){
                                 Color lighting[countof(corner_pos)] = {0};
                                 for(int j = countof(corner_pos);j--;){
-                                    lighting[j] = lightingApply(g_tile_static[tile->type].color,corner_pos[j]);
-                                    int area = 7;
-                                    for(int k = area * area;k--;){
-                                        int tx2 = x + k / area - area / 2;
-                                        int ty2 = y + k % area - area / 2;
-                                        Tile* neighbour = tileGet(tx2,ty2);
-                                        
-                                        if(!tile_s->floor || g_tile_static[neighbour->type].low)
-                                            continue;
-                                        
-                                        for(int m = 4;m--;){
-                                            Vector2 position = {tx2 + 0.25f + (m / 2) * 0.5f,ty2 + 0.25f + (m % 2) * 0.5f};
-                                            Vector2 direction = vector2Direction(position,corner_pos[j]);
-                                            if(!lineOfSight(position,corner_pos[j]))
-                                                continue;
-                                            Vector2 normals[] = {
-                                                {-1,0},
-                                                {0,-1},
-                                                {0,1},
-                                                {1,0},
-                                            };
-                                        
-                                            for(int l = countof(normals);l--;){
-                                                float strength = vector2Dot(normals[l],direction);
-                                                if(strength < 0)
-                                                    continue;
-                                                strength *= mathReciprocal((vector2DistanceSquare(corner_pos[j],(Vector2){tx2 + 0.25f + (m / 2) * 0.5f,ty2 + 0.25f + (m % 2) * 0.5f}) + 1));
-                                                strength *= 0.125f;
-
-                                                unsigned hash = mathHash(((tx2 * 2 + m / 2) & 0x3FFFu) << 17 | ((ty2 * 2 + m % 2) & 0x7FFFu) << 2 | l | 0x80000000);
-                                                LightHash* lighting_hash = lightingGetRead(hash);
-                                                if(!lighting_hash)
-                                                    continue;
-                                                lighting[j].r += lighting_hash->luminance.r * strength;
-                                                lighting[j].g += lighting_hash->luminance.g * strength;
-                                                lighting[j].b += lighting_hash->luminance.b * strength;
-                                            }
-                                        }
-                                    }
+                                    lighting[j] = lightingFloorGet(corner_pos[j],x * 2 + tx + j / 2,y * 2 + ty + j % 2,x,y);
+                                    lighting[j].r *= tile_s->color.r;
+                                    lighting[j].g *= tile_s->color.g;
+                                    lighting[j].b *= tile_s->color.b;
                                 }
                                 
                                 Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
                                 renderFloor(pos,tileSizeTransformFloat(0.5f),lighting);
                                 continue;
                             }
-                            Vector2 normals[] = {
-                                {-1,0},{0,-1},
-                                {-1,0},{0,1},
-                                {1,0},{0,-1},
-                                {1,0},{0,1},
+                            Vector2i offsets[] = {
+                                {0,0},{0,1},
+                                {0,0},{1,0},
+                                {0,0},{1,0},
+                                {0,0},{0,1},
                             };
                             Color lighting[countof(corner_pos) * 2] = {0};
-                            for(int j = countof(corner_pos);j--;){
-                                lighting[j * 2 + 0] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 0]);
-                                lighting[j * 2 + 1] = lightingApplyNormal(g_tile_static[tile->type].color,corner_pos[j],normals[j * 2 + 1]);
-                            }
-                            int c_indices[][2] = {{0,2},{1,5},{3,7},{4,6}};
+                            int c_indices[] = {0,2,1,5,3,7,4,6};
+                            
                             for(int j = countof(c_indices);j--;){
-                                unsigned hash = mathHash(((x * 2 + tx) & 0x3FFFu) << 17 | ((y * 2 + ty) & 0x7FFFu) << 2 | j | 0x80000000);
-
-                                LightHash* lighting_hash = lightingGet(hash);
-                                lighting_hash->hash = hash;
-                                
-                                lighting_hash->update_tick = g_time.tick;
-                                lighting_hash->luminance.r = (lighting[c_indices[j][0]].r + lighting[c_indices[j][1]].r) * 0.5f;
-                                lighting_hash->luminance.g = (lighting[c_indices[j][0]].g + lighting[c_indices[j][1]].g) * 0.5f;
-                                lighting_hash->luminance.b = (lighting[c_indices[j][0]].b + lighting[c_indices[j][1]].b) * 0.5f; 
+                                lighting[c_indices[j]] = lightingTileGet(corner_pos[c_indices[j] / 2],x * 2 + tx + offsets[j].x,y * 2 + ty + offsets[j].y,j);
+                                lighting[c_indices[j]].r *= g_tile_static[tile->type].color.r;
+                                lighting[c_indices[j]].g *= g_tile_static[tile->type].color.g;
+                                lighting[c_indices[j]].b *= g_tile_static[tile->type].color.b;
                             }
                             
                             int border = 0;
@@ -1557,8 +1234,10 @@ int main(void){
                             renderRectangle(tilePositionTransform((Vector2){x + 0.5f,y + 0.5f}),size,(Color){0.1f,0.3f,0.8f},RENDER_MIDDLE);
                         }
                         for(int i = countof(plant_pos);i--;){
-                            Color color = lightingApply(base_color,plant_pos[i]);
-                            
+                            Color color = lightingApply(plant_pos[i]);
+                            color.r *= base_color.r;
+                            color.g *= base_color.g;
+                            color.b *= base_color.b;
                             if(tile->farm_dirt){
                                 Vector2 size = tileSizeTransform(((Vector2){0.23f,0.23f}));
                                 renderRectangle(tilePositionTransform(plant_pos[i]),size,g_tile_static[TILE_DIRT].color,RENDER_MIDDLE);
@@ -1569,7 +1248,10 @@ int main(void){
                             renderRectangle(tilePositionTransform(plant_pos[i]),size_transform,color,RENDER_MIDDLE);
                             if(tile->plant_growth != FARM_GROWN)
                                 continue;
-                            Color berry_color = lightingApply((Color){0.9f,0.2f,0.6f},plant_pos[i]);
+                            Color berry_color = lightingApply(plant_pos[i]);
+                            berry_color.r *= 0.9f;
+                            berry_color.g *= 0.2f;
+                            berry_color.b *= 0.6f;
                             Vector2 berry_pos[] = {
                                 {plant_pos[i].x - 0.075f,plant_pos[i].y},
                                 {plant_pos[i].x + 0.075f,plant_pos[i].y + 0.075f},
@@ -1607,8 +1289,8 @@ int main(void){
                     } break;
                     case TILE_COMBUSTION:{
                         TilePowerIO* combustion = tile->data;
-                        tile_pos.y -= 0.025f;
-                        renderValueBar(tile_pos,(Vector2){0.04f,0.01f},(Color){0.3f,0.8f,0.3f},combustion->fuel,RENDER_MIDDLE);
+                        Vector2 position = tilePositionTransform((Vector2){x + 0.5f,y + 0.8f});
+                        renderValueBar(position,tileSizeTransform(((Vector2){0.8f,0.2f})),(Color){0.3f,0.8f,0.3f},combustion->fuel,RENDER_MIDDLE);
                     } break;
                     case TILE_PLANT:{
                         if(tile->grow){
@@ -1622,17 +1304,26 @@ int main(void){
         }
         
         for(EntityItem* entity = g_entity_items;entity;entity = entity->next){
-            Color color = lightingApply(g_tile_static[entity->item.type].color,entity->position);
+            Color color = lightingApply(entity->position);
+            color.r *= g_tile_static[entity->item.type].color.r;
+            color.g *= g_tile_static[entity->item.type].color.g;
+            color.b *= g_tile_static[entity->item.type].color.b;
             renderSquare(tilePositionTransform(entity->position),tileSizeTransform(ITEM_SIZE),color,RENDER_MIDDLE);
         }
 
         for(EntityGas* entity = g_entity_gas;entity;entity = entity->next){
-            Color color = lightingApply(gas_static[entity->gas_type].color,entity->position);
+            Color color = lightingApply(entity->position);
+            color.r *= gas_static[entity->gas_type].color.r;
+            color.g *= gas_static[entity->gas_type].color.g;
+            color.b *= gas_static[entity->gas_type].color.b;
             renderSquare(tilePositionTransform(entity->position),tileSizeTransform(GAS_SIZE),color,RENDER_MIDDLE);
         }
 
         for(EntityBee* entity = g_entity_bees;entity;entity = entity->next){
-            Color color = lightingApply((Color){0.8f,0.8f,0.1f},entity->base.position);
+            Color color = lightingApply(entity->base.position);
+            color.r *= 0.8f;
+            color.g *= 0.8f;
+            color.b *= 0.1f;
             renderSquare(tilePositionTransform(entity->base.position),tileSizeTransform(BEE_SIZE),color,RENDER_MIDDLE);
             if(entity->state == BEE_STATE_DESTROY || entity->state == BEE_STATE_BUILD){
                 renderSegment(tilePositionTransform(entity->base.position),tilePositionTransform(entity->destination),tileSizeTransform(0.03f),(Color){0.0f,0.7f,0.8f},RENDER_MIDDLE);
@@ -1640,19 +1331,29 @@ int main(void){
             }
         }
 
-        Color player_color = lightingApply((Color){0.3f,0.5f,0.5f},(Vector2){g_player.position.x + 0.5f,g_player.position.y + 0.5f});
+        Color player_color = lightingApply((Vector2){g_player.position.x + 0.5f,g_player.position.y + 0.5f});
+        player_color.r *= 0.3f;
+        player_color.g *= 0.5f;
+        player_color.b *= 0.5f;
         renderSquare((Vector2){0},tileSizeTransform(PLAYER_SIZE * 2),player_color,RENDER_MIDDLE);
 
         if(wire_block1.exist){
-            Vector2 position_1 = tilePositionTransform((Vector2){wire_block1.position.x,wire_block1.position.y});
-            renderSegment(position_1,cursor_position,0.005f,(Color){0.8f,0.6f,0.1f},RENDER_MIDDLE);
+            Vector2 position_1 = tilePositionTransform((Vector2){wire_block1.position.x + 0.5f,wire_block1.position.y + 0.5f});
+            renderSegment(position_1,(Vector2){cursor_position.x * g_surface.aspect_ratio.x,cursor_position.y * g_surface.aspect_ratio.y},0.005f,(Color){0.8f,0.6f,0.1f},RENDER_MIDDLE);
         }
 
+        //PRINT_VAR(powergrid_list);
+        
         for(PowerGrid* grid = powergrid_list;grid;grid = grid->next){
             for(PowerConnection* connection = grid->connection_list;connection;connection = connection->next){
                 Vector2 source = tilePositionTransform((Vector2){connection->source.x + 0.5f,connection->source.y + 0.5f});
                 Vector2 dest   = tilePositionTransform((Vector2){connection->destination.x + 0.5f,connection->destination.y + 0.5f});
+                unsigned v = mathHash((intptr_t)grid);
+                Color debug = {(float)(v >> 0 & 0xFF) / 0x100,(float)(v >> 8 & 0xFF) / 0x100,(float)(v >> 16 & 0xFF) / 0x100};
+                renderSegment(source,dest,0.005f,debug,RENDER_MIDDLE);
+#if 0
                 renderSegment(source,dest,0.005f,(Color){0.8f,0.6f,0.1f},RENDER_MIDDLE);
+#endif
             }
         }
 
@@ -1694,16 +1395,14 @@ int main(void){
         else{
             switch(menu_state){
                 case MENU_CRAFT:{
-                    float box_size = 0.25f;
-                    
-                    renderFrame((Vector2){0},(Vector2){0.4,box_size / 2 * N_PAGE_RECIPY + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f,RENDER_MIDDLE);
-                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,box_size / 2 * N_PAGE_RECIPY  - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f},RENDER_MIDDLE);
+                    renderFrame((Vector2){0},(Vector2){0.4,CRAFT_BOX_SIZE / 2 * N_PAGE_RECIPY + 0.05f},(Color){0.2f,0.2f,0.2f},0.005f,RENDER_MIDDLE);
+                    renderRectangle((Vector2){0},(Vector2){0.4 - 0.01f,CRAFT_BOX_SIZE / 2 * N_PAGE_RECIPY  - 0.01f + 0.05f},(Color){0.1f,0.1f,0.1f},RENDER_MIDDLE);
                     for(int i = N_PAGE_RECIPY;i--;){
                         int index = i + crafting_menu_page * N_PAGE_RECIPY;
                         if(index >= countof(crafting_recipies))
                            continue;
                         CraftingRecipy* recipy = crafting_recipies + index;
-                        float offset = i * box_size - (N_PAGE_RECIPY - 1) * box_size / 2;
+                        float offset = i * CRAFT_BOX_SIZE - (N_PAGE_RECIPY - 1) * CRAFT_BOX_SIZE / 2;
                         offset = -offset;
                         Color b_color = craftingCraftable(*recipy) ? (Color){0.2f,0.6f,0.2f} : (Color){0.2f,0.2f,0.2f};
                         if(intersectRectanglePoint(renderAspectratioTransform((Vector2){0,offset}),renderAspectratioTransform((Vector2){0.32f,0.09f}),cursor_position)){
@@ -1718,7 +1417,7 @@ int main(void){
                         renderInventorySlot(&recipy->result,(Vector2){0.2f,offset},false,RENDER_MIDDLE);
                         renderString((Vector2){-0.28f,offset + 0.11f},itemNameGet(recipy->result.type),0.03f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                     }
-                    renderString((Vector2){-0.355f,(N_PAGE_RECIPY - 1) * box_size / 2 + 0.145f},(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
+                    renderString((Vector2){-0.355f,(N_PAGE_RECIPY - 1) * CRAFT_BOX_SIZE / 2 + 0.145f},(String)STRING_LITERAL("crafting"),0.05f,(Color){1.0f,1.0f,1.0f},0.05f,RENDER_MIDDLE);
                 } break;
                 case MENU_PAUSE:{
                     
@@ -1750,11 +1449,11 @@ int main(void){
         //cleanup
         prev_time = g_time.time;
         g_time.tick += 1;
+        lightingListClear();
         if(g_settings.vulkan)
             vulkanSwapBuffers();
         else
             openglSwapBuffers();
-        light_list = 0;
         memoryArenaFree(&g_arena_frame);
     }
 

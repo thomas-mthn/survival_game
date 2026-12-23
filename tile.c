@@ -5,6 +5,7 @@
 #include "entity.h"
 #include "print.h"
 #include "storage.h"
+#include "powergrid.h"
 
 String g_tile_names[] = {
 #define X(name) STRING_LITERAL(#name),
@@ -148,10 +149,18 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     },
     [TILE_WALL] = {
         .color = {0.6f,0.2f,0.1f},
+        .placeable = true,
     },
     [TILE_DOOR] = {
         .color = {0.4f,0.1f,0.05f},
+        .placeable = true,
     },
+};
+
+ItemStatic g_item_static[ITEM_ESIZE] = {
+    [ITEM_TORCH] = {
+        .single = true,
+    }
 };
 
 structure(Chunk){
@@ -296,6 +305,11 @@ void tilePowerGridSet(Tile* tile,PowerGrid* grid){
 void tileSet(Tile* tile,TileType type){
     if(tile->type == type)
         return;
+    TileStatic* tile_s = g_tile_static + tile->type;
+    
+    if(tile_s->grid_io)
+        powerGridTileRemove(tile);
+    
     switch(tile->type){
         case TILE_AIR: case TILE_WATER:{
             allocatorFreeListFree(&g_allocator_world,tile->data);

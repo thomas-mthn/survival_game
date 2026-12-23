@@ -48,4 +48,10 @@ typedef void (*funcptr_t)(void);
 
 #define generic _Generic
 
+//this should be removed eventually
+structure(Vector2i){
+    int x;
+    int y;
+};
+
 #endif
