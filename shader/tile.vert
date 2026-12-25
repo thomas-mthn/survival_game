@@ -13,6 +13,7 @@ layout (location = 8) in vec3 color7;
 layout (location = 9) in vec3 color8;
 
 layout (location = 10) in int border;
+layout (location = 11) in vec2 world_position;
 
 layout (location = 0) out vec2 uv_io;
 
@@ -26,6 +27,7 @@ layout (location = 7) flat out vec3 color7_io;
 layout (location = 8) flat out vec3 color8_io;
 
 layout (location = 9) flat out int border_io;
+layout (location = 10) out vec2 world_position_io;
 
 void main(){
     gl_Position = vec4(position.x,position.y,0.0,1.0);
@@ -39,4 +41,5 @@ void main(){
     color6_io = color6;
     color7_io = color7;
     color8_io = color8;
+    world_position_io = world_position;
 }

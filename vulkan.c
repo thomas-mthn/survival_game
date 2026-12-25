@@ -12,7 +12,7 @@ static int (*vkGetPhysicalDeviceSurfaceSupportKHR)(void* physical_device,uint32 
 static void (*vkGetDeviceQueue)(void* device,uint32 queueFamilyIndex,uint32 queueIndex,void* pQueue);
 static int (*vkCreateDevice)(void* physical_device,VkDeviceCreateInfo* pCreateInfo,void* pAllocator,void* pDevice);
 static int (*vkCreateInstance)(VkInstanceCreateInfo* info,void* allocator,void* instance);
-static int (*vkCreateXlibSurfaceKHR)(void* instance,VkXlibSurfaceCreateInfoKHR* pCreateInfo,void* pAllocator,void* pSurface);
+static int (*vkCreateXlibSurfaceKHR)(void* instance,VkXlibSurfaceCreateInfoKHR* pCreateInfo,void* pAllocator,void** surface);
 static int (*vkEnumeratePhysicalDevices)(void* instance,uint32*  pPhysicalDeviceCount,void* pPhysicalDevices);
 static int (*vkCreateShaderModule)(void* device,VkShaderModuleCreateInfo* create_info,void* allocator,void** shader_module);
 static int (*vkCreatePipelineLayout)(void* device,VkPipelineLayoutCreateInfo* pCreateInfo,void* pAllocator,void** pPipelineLayout);
@@ -54,6 +54,13 @@ static void (*vkCmdSetScissor)(void* command_buffer,uint32 first_scissor,uint32 
 static void (*vkCmdSetViewport)(void* command_buffer,uint32 first_viewport,uint32 n_viewport,VkViewport* viewports);
 static int (*vkBindImageMemory)(void* device,void* image,void* memory,uint64 memory_offset);
 static void (*vkGetImageMemoryRequirements)(void* device,void* image,VkMemoryRequirements* memory_requirement);
+static void (*vkUpdateDescriptorSets)(void* device,uint32 n_desciptor_write,VkWriteDescriptorSet* descriptor_write,uint32 n_descriptor_copy,VkCopyDescriptorSet* descriptor_copies);
+static void (*vkCmdBindDescriptorSets)(void* command_buffer,VkPipelineBindPoint pipeline_bind_point,void* layout,uint32 first_set,uint32 n_descriptor_set,void** descriptor_sets,uint32 n_dynamic_offset,uint32* dynamic_offsets);
+static int (*vkAllocateDescriptorSets)(void* device,VkDescriptorSetAllocateInfo* allocation_info,void** descriptor_sets);
+static int (*vkCreateDescriptorPool)(void* device,VkDescriptorPoolCreateInfo* create_info,void* allocator,void** descriptor_pool);
+static int (*vkCreateDescriptorSetLayout)(void* device,VkDescriptorSetLayoutCreateInfo* create_info,void* allocator,void** descriptor_set_layout);
+static void (*vkCmdPushConstants)(void* command_buffer,void* pipeline_layout,VkShaderStageFlags stage_flags,uint32 offset,uint32 size,void* values);
+static uint64 (*vkGetBufferDeviceAddress)(void* device,VkBufferDeviceAddressInfo* info);
 
 static void (*vkDestroyPipeline)(void* device,void* pipeline,void* allocator);
 static void (*vkDestroySwapchainKHR)(void* device,void* swapchain,void* allocator);
@@ -69,9 +76,14 @@ static void* render_finished;
 static void* fence;
 static void* command_buffer;
 static void* pipeline_layout;
-static void* vertex_buffer_handle;
 static VkSurfaceCapabilitiesKHR capabilities;
 static VkSurfaceFormatKHR format;
+
+static void* descriptor_set;
+
+static MappedBuffer vertex_buffer;
+
+MappedBuffer g_lightmap_buffer;
 
 static uint32 n_image;
 static void** images;
@@ -88,27 +100,19 @@ static Vertex vertices[3] = {
     {.position = {0.5f,-0.5f},.color = {0.0f,0.0f,1.0f}},
 };
 
-structure(VertexTile){
+structure(VertexWall){
     Vector2 position;
     Vector2 uv;
-    float color_1[3];
-    float color_2[3];
-    float color_3[3];
-    float color_4[3];
-    float color_5[3];
-    float color_6[3];
-    float color_7[3];
-    float color_8[3];
-    int border;
+    float color[3];
+    Vector2 world_position;
+    int orientation;
 };
 
 structure(VertexFloor){
     Vector2 position;
     Vector2 uv;
-    float color_1[3];
-    float color_2[3];
-    float color_3[3];
-    float color_4[3];
+    float color[3];
+    float world_position[2];
 };
 
 structure(Pipeline){
@@ -127,44 +131,49 @@ static Pipeline pipeline_quad = {
     },
 };
 
-static Pipeline pipeline_tile = {
-    .n_attribute = 11,
+static Pipeline pipeline_wall = {
+    .n_attribute = 5,
     .attributes = (VkVertexInputAttributeDescription[]){
-        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
-        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
-        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_1) },
-        { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
-        { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
-        { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
-        { 6,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_5) },
-        { 7,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_6) },
-        { 8,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_7) },
-        { 9,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_8) },
-        { 10,0,VK_FORMAT_R32_SINT,offsetof(VertexTile,border ) },
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,position) },
+        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,uv) },
+        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexWall,color) },
+        { 3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,world_position) },
+        { 4,0,VK_FORMAT_R32_SINT,offsetof(VertexWall,orientation) },
+    },
+};
+
+static Pipeline pipeline_corner = {
+    .n_attribute = 5,
+    .attributes = (VkVertexInputAttributeDescription[]){
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,position) },
+        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,uv) },
+        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexWall,color) },
+        { 3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexWall,world_position) },
+        { 4,0,VK_FORMAT_R32_SINT,offsetof(VertexWall,orientation) },
     },
 };
 
 static Pipeline pipeline_floor = {
-    .n_attribute = 6,
+    .n_attribute = 4,
     .attributes = (VkVertexInputAttributeDescription[]){
-        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
-        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
-        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_1) },
-        { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
-        { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
-        { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,position) },
+        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,uv) },
+        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexFloor,color) },
+        { 3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,world_position) },
     },
 };
 
 static Pipeline pipeline_tile_low = {
     .n_attribute = 6,
     .attributes = (VkVertexInputAttributeDescription[]){
+#if 0
         { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
         { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
         { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_1) },
         { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
         { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
         { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
+#endif
     },
 };
 
@@ -251,8 +260,6 @@ static void swapchainCreate(void){
         vkCreateImageView(device,&v,0,&views[i]);
     }
 }
-
-static void* mapped;
 
 static uint32 image_index;
 static VkImageMemoryBarrier b;
@@ -399,6 +406,34 @@ static void pipelineCreate(Pipeline* pipeline,int vertex_memsize){
     vkCreateGraphicsPipelines(device,0,1,&graphics_info,0,&pipeline->handle);
 }
 
+static MappedBuffer bufferCreate(int size,VkBufferUsageFlags usage_flags){
+    MappedBuffer buffer;
+
+    VkBufferCreateInfo bi = {
+        .type = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = usage_flags
+    };
+
+    vkCreateBuffer(device,&bi,0,&buffer.handle);
+    
+    VkMemoryRequirements req;
+    vkGetBufferMemoryRequirements(device,buffer.handle,&req);
+    int type = memoryTypeGet(&req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkMemoryAllocateInfo allocation_info = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = req.size,
+        .memoryTypeIndex = type,
+    };
+    void* memory;
+    vkAllocateMemory(device,&allocation_info,0,&memory);
+    vkBindBufferMemory(device,buffer.handle,memory,0);
+    vkMapMemory(device,memory,0,~0,0,(void**)&buffer.mapped);
+    return buffer;
+}
+
+static uint64 address;
+
 void vulkanInit(void){
     void* lib = libraryLoad("libvulkan.so.1");
     struct{
@@ -429,7 +464,12 @@ void vulkanInit(void){
         {.name = STRING_LITERAL("vkCreateImage"),.fn_ptr = (funcptr_t*)&vkCreateImage},
         {.name = STRING_LITERAL("vkBindImageMemory"),.fn_ptr = (funcptr_t*)&vkBindImageMemory},
         {.name = STRING_LITERAL("vkGetImageMemoryRequirements"),.fn_ptr = (funcptr_t*)&vkGetImageMemoryRequirements},
-        
+        {.name = STRING_LITERAL("vkUpdateDescriptorSets"),.fn_ptr = (funcptr_t*)&vkUpdateDescriptorSets},
+        {.name = STRING_LITERAL("vkAllocateDescriptorSets"),.fn_ptr = (funcptr_t*)&vkAllocateDescriptorSets},
+        {.name = STRING_LITERAL("vkCreateDescriptorPool"),.fn_ptr = (funcptr_t*)&vkCreateDescriptorPool},
+        {.name = STRING_LITERAL("vkCreateDescriptorSetLayout"),.fn_ptr = (funcptr_t*)&vkCreateDescriptorSetLayout},
+        {.name = STRING_LITERAL("vkGetBufferDeviceAddress"),.fn_ptr = (funcptr_t*)&vkGetBufferDeviceAddress},
+
         {.name = STRING_LITERAL("vkBeginCommandBuffer"),.fn_ptr = (funcptr_t*)&vkBeginCommandBuffer},
         {.name = STRING_LITERAL("vkEndCommandBuffer"),.fn_ptr = (funcptr_t*)&vkEndCommandBuffer},
         {.name = STRING_LITERAL("vkResetCommandBuffer"),.fn_ptr = (funcptr_t*)&vkResetCommandBuffer},
@@ -446,6 +486,8 @@ void vulkanInit(void){
         {.name = STRING_LITERAL("vkCmdDraw"),.fn_ptr = (funcptr_t*)&vkCmdDraw},
         {.name = STRING_LITERAL("vkCmdSetScissor"),.fn_ptr = (funcptr_t*)&vkCmdSetScissor},
         {.name = STRING_LITERAL("vkCmdSetViewport"),.fn_ptr = (funcptr_t*)&vkCmdSetViewport},
+        {.name = STRING_LITERAL("vkCmdBindDescriptorSets"),.fn_ptr = (funcptr_t*)&vkCmdBindDescriptorSets},
+        {.name = STRING_LITERAL("vkCmdPushConstants"),.fn_ptr = (funcptr_t*)&vkCmdPushConstants},
         
         {.name = STRING_LITERAL("vkCreateXlibSurfaceKHR"),.fn_ptr = (funcptr_t*)&vkCreateXlibSurfaceKHR},
         {.name = STRING_LITERAL("vkGetPhysicalDeviceSurfaceCapabilitiesKHR"),.fn_ptr = (funcptr_t*)&vkGetPhysicalDeviceSurfaceCapabilitiesKHR},
@@ -534,8 +576,14 @@ void vulkanInit(void){
         .queueCount = 1,
         .pQueuePriorities = &priority,
     };
+
+    VkPhysicalDeviceVulkan12Features features12 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        .bufferDeviceAddress = true,
+    };
     VkPhysicalDeviceVulkan13Features f13 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &features12,
         .dynamicRendering = true,
     };
     VkDeviceCreateInfo di = {
@@ -549,8 +597,16 @@ void vulkanInit(void){
     vkCreateDevice(physical_device,&di,0,&device);
     vkGetDeviceQueue(device,0,0,&queue);
 
+    VkPushConstantRange range = {
+        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+        .offset = 0,
+        .size = 8,
+    };
+    
     VkPipelineLayoutCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .pPushConstantRanges = &range,
+        .pushConstantRangeCount = 1,
     };
     
     vkCreatePipelineLayout(device,&pipeline_info,0,&pipeline_layout);
@@ -567,11 +623,13 @@ void vulkanInit(void){
     }
 
     shaderCompile(&pipeline_quad,(String)STRING_LITERAL("quad_vert"),(String)STRING_LITERAL("quad_frag"));
-    shaderCompile(&pipeline_tile,(String)STRING_LITERAL("tile_vert"),(String)STRING_LITERAL("tile_frag"));
+    shaderCompile(&pipeline_wall,(String)STRING_LITERAL("wall_vert"),(String)STRING_LITERAL("wall_frag"));
+    shaderCompile(&pipeline_corner,(String)STRING_LITERAL("wall_vert"),(String)STRING_LITERAL("corner_frag"));
     shaderCompile(&pipeline_floor,(String)STRING_LITERAL("floor_vert"),(String)STRING_LITERAL("floor_frag"));
     shaderCompile(&pipeline_tile_low,(String)STRING_LITERAL("floor_vert"),(String)STRING_LITERAL("tile_low_frag"));
 
-    pipelineCreate(&pipeline_tile,sizeof(VertexTile));
+    pipelineCreate(&pipeline_wall,sizeof(VertexWall));
+    pipelineCreate(&pipeline_corner,sizeof(VertexWall));
     pipelineCreate(&pipeline_quad,sizeof(Vertex));
     pipelineCreate(&pipeline_floor,sizeof(VertexFloor));
     pipelineCreate(&pipeline_tile_low,sizeof(VertexFloor));
@@ -601,29 +659,16 @@ void vulkanInit(void){
     };
     vkAllocateCommandBuffers(device,&ai,&command_buffer);
     swapchainCreate();
-
-    int buffer_size = 0x4000000;
     
-    VkBufferCreateInfo bi = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = buffer_size,
-        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-    };
+    vertex_buffer = bufferCreate(0x4000000,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    g_lightmap_buffer = bufferCreate(0x40000 * (5 * 4),VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
 
-    vkCreateBuffer(device,&bi,0,&vertex_buffer_handle);
-    
-    VkMemoryRequirements req;
-    vkGetBufferMemoryRequirements(device,vertex_buffer_handle,&req);
-    int type = memoryTypeGet(&req,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VkMemoryAllocateInfo allocation_info = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
-        .allocationSize = req.size,
-        .memoryTypeIndex = type,
+    VkBufferDeviceAddressInfo addr_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+        .buffer = g_lightmap_buffer.handle,
     };
-    void* memory;
-    vkAllocateMemory(device,&allocation_info,0,&memory);
-    vkBindBufferMemory(device,vertex_buffer_handle,memory,0);
-    vkMapMemory(device,memory,0,~0,0,(void**)&mapped);
+    address = vkGetBufferDeviceAddress(device,&addr_info);
+    
     drawBegin();
 }
 
@@ -634,7 +679,8 @@ static uint64 vertex_buffer_offset;
 
 static void drawCall(Pipeline* pipeline){
     vkCmdBindPipeline(command_buffer,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline->handle);
-    vkCmdBindVertexBuffers(command_buffer,0,1,&vertex_buffer_handle,&vertex_buffer_offset);
+    vkCmdPushConstants(command_buffer,pipeline_layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof address,&address);
+    vkCmdBindVertexBuffers(command_buffer,0,1,&vertex_buffer.handle,&vertex_buffer_offset);
     vertex_buffer_offset = vertex_pointer;
     vkCmdDraw(command_buffer,vertex_counter,1,0,0);
     vertex_counter = 0;
@@ -648,14 +694,14 @@ static void quadDraw(void* vertices,Pipeline* pipeline,int vertex_size){
             drawCall(current_pipeline);
         current_pipeline = pipeline;
     }
-    memoryCopy((char*)mapped + vertex_pointer,vertices,vertex_size * 6);
+    memoryCopy((char*)vertex_buffer.mapped + vertex_pointer,vertices,vertex_size * 6);
     vertex_pointer += vertex_size * 6;
     vertex_counter += 6;
 }
 
-void vulkanRectangleLighting(Vector2 position,Vector2 size,float* color,int border){
+void vulkanRenderCorner(Vector2 position,Vector2 size,Vector2 world_position,int orientation,float* color){
     int indices[] = {0,1,2,3,1,2};
-    VertexTile vertices[countof(indices)];
+    VertexWall vertices[countof(indices)];
     float positions[][2] = {
         {position.x - size.x,position.y - size.y},
         {position.x - size.x,position.y + size.y},
@@ -668,25 +714,84 @@ void vulkanRectangleLighting(Vector2 position,Vector2 size,float* color,int bord
         {1,0},
         {1,1},
     };
+    int rotate[][4] = {
+        {1,3,0,2},
+        {1,0,3,2},  
+        {0,1,2,3},
+        {0,2,1,3},
+    };
+    if(orientation >> 2 == 1){
+        int temp = rotate[orientation & 3][0];
+        rotate[orientation & 3][0] = rotate[orientation & 3][1];
+        rotate[orientation & 3][1] = temp;
+        
+        temp = rotate[orientation & 3][2];
+        rotate[orientation & 3][2] = rotate[orientation & 3][3];
+        rotate[orientation & 3][3] = temp;
+    }
+    if(orientation >> 2 == 0){
+        int temp = rotate[orientation & 3][1];
+        rotate[orientation & 3][1] = rotate[orientation & 3][3];
+        rotate[orientation & 3][3] = temp;
+        
+        temp = rotate[orientation & 3][2];
+        rotate[orientation & 3][2] = rotate[orientation & 3][0];
+        rotate[orientation & 3][0] = temp;
+    }
     for(int i = countof(indices);i--;){
-        vertices[i] = (VertexTile){
-            .border = border,
+        vertices[i] = (VertexWall){
             .position = {positions[indices[i]][0],positions[indices[i]][1]},
-            .uv = {uv[indices[i]][0],uv[indices[i]][1]},
-            .color_1 = {color[0],color[1],color[2]},
-            .color_2 = {color[3],color[4],color[5]},
-            .color_3 = {color[6],color[7],color[8]},
-            .color_4 = {color[9],color[10],color[11]},
-            .color_5 = {color[12],color[13],color[14]},
-            .color_6 = {color[15],color[16],color[17]},
-            .color_7 = {color[18],color[19],color[20]},
-            .color_8 = {color[21],color[22],color[23]},
+            .uv = {uv[rotate[orientation & 3][indices[i]]][0],uv[rotate[orientation & 3][indices[i]]][1]},
+            .world_position = {world_position.x,world_position.y},
+            .orientation = orientation,
+            .color = {color[0],color[1],color[2]},
         };
     }
-    quadDraw(vertices,&pipeline_tile,sizeof(VertexTile));
+    quadDraw(vertices,&pipeline_corner,sizeof(VertexWall));
 }
 
-static void renderFloorOrTileLow(Vector2 position,Vector2 size,float* color,bool is_floor){
+void vulkanRenderWall(Vector2 position,Vector2 size,Vector2 world_position,Vector2 world_size,int orientation,float* color){
+    int indices[] = {0,1,2,3,1,2};
+    VertexWall vertices[countof(indices)];
+    float positions[][2] = {
+        {position.x - size.x,position.y - size.y},
+        {position.x - size.x,position.y + size.y},
+        {position.x + size.x,position.y - size.y},
+        {position.x + size.x,position.y + size.y},
+    };
+    world_size.x *= 0.5f;
+    world_size.y *= 0.5f;
+    float world_positions[][2] = {
+        {world_position.x - world_size.x,world_position.y - world_size.y},
+        {world_position.x - world_size.x,world_position.y + world_size.y},
+        {world_position.x + world_size.x,world_position.y - world_size.y},
+        {world_position.x + world_size.x,world_position.y + world_size.y},
+    };
+    float uv[][2] = {
+        {0,0},
+        {0,1},
+        {1,0},
+        {1,1},
+    };
+    int rotate[][4] = {
+        {1,3,0,2},
+        {1,2,3,0},
+        {0,1,2,3},
+        {0,2,1,3},
+    };
+    for(int i = countof(indices);i--;){
+        vertices[i] = (VertexWall){
+            .position = {positions[indices[i]][0],positions[indices[i]][1]},
+            .uv = {uv[rotate[orientation][indices[i]]][0],uv[rotate[orientation][indices[i]]][1]},
+            .world_position = {world_positions[indices[i]][0],world_positions[indices[i]][1]},
+            .orientation = orientation,
+            .color = {color[0],color[1],color[2]},
+        };
+    }
+    quadDraw(vertices,&pipeline_wall,sizeof(VertexWall));
+}
+
+static void renderFloorOrTileLow(Vector2 position,Vector2 size,float* color,bool is_floor,Vector2 world_position){
     int indices[] = {0,1,2,3,1,2};
     VertexFloor vertices[countof(indices)];
     float positions[][2] = {
@@ -701,25 +806,29 @@ static void renderFloorOrTileLow(Vector2 position,Vector2 size,float* color,bool
         {1,0},
         {1,1},
     };
+    float world_pos[][2] = {
+        {world_position.x - 0.5f,world_position.y - 0.5f},
+        {world_position.x - 0.5f,world_position.y + 0.5f},
+        {world_position.x + 0.5f,world_position.y - 0.5f},
+        {world_position.x + 0.5f,world_position.y + 0.5f},
+    };
     for(int i = countof(indices);i--;){
         vertices[i] = (VertexFloor){
             .position = {positions[indices[i]][0],positions[indices[i]][1]},
             .uv = {uv[indices[i]][0],uv[indices[i]][1]},
-            .color_1 = {color[0],color[1],color[2]},
-            .color_2 = {color[3],color[4],color[5]},
-            .color_3 = {color[6],color[7],color[8]},
-            .color_4 = {color[9],color[10],color[11]},
+            .color = {color[0],color[1],color[2]},
+            .world_position = {world_pos[indices[i]][0],world_pos[indices[i]][1]},
         };
     }
     quadDraw(vertices,is_floor ? &pipeline_floor : &pipeline_tile_low,sizeof(VertexFloor));
 }
 
-void vulkanRenderFloor(Vector2 position,Vector2 size,float* color){
-    renderFloorOrTileLow(position,size,color,true);
+void vulkanRenderFloor(Vector2 position,Vector2 size,float* color,Vector2 world_position){
+    renderFloorOrTileLow(position,size,color,true,world_position);
 }
 
 void vulkanRenderTileLow(Vector2 position,Vector2 size,float* color){
-    renderFloorOrTileLow(position,size,color,false);
+    renderFloorOrTileLow(position,size,color,false,(Vector2){0});
 }
 
 void vulkanRectangle(Vector2 position,Vector2 size,float* color){
@@ -762,19 +871,7 @@ void vulkanSwapBuffers(void){
     vkCmdEndRendering(command_buffer);
 
     vertex_pointer = 0;
-#if 0
-    VkImageMemoryBarrier b = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-        .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-        .oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        .newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-        .srcQueueFamilyIndex = ~0,
-        .dstQueueFamilyIndex = ~0,
-        .image = images[image_index],
-        .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1 },
-    };
-    vkCmdPipelineBarrier(command_buffer,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,0,0,0,1,&b);
-#endif
+
     VkSubmitInfo submit = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
         .commandBufferCount = 1,

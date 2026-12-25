@@ -1,6 +1,7 @@
 #include "lighting.h"
 #include "math.h"
 #include "main.h"
+#include "vulkan.h"
 
 structure(Light){
     Light* next;
@@ -16,17 +17,23 @@ structure(LightHash){
     Color luminance;
 };
 
+#define LIGHTING_HASHTABLE_SIZE 0x40000
+
 static LightHash lighting_hashtable[0x40000];
 
+void lightingUpload(void){
+    memoryCopy(g_lightmap_buffer.mapped,lighting_hashtable,sizeof lighting_hashtable);
+}
+
 static LightHash* lightingGet(uint32 light_hash){
-    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
+    LightHash* lighting = lighting_hashtable + light_hash % LIGHTING_HASHTABLE_SIZE;
     uint32 update_tick = g_time.tick - lighting->update_tick;
     LightHash* update_dated = lighting;
-    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
+    for(int i = light_hash % LIGHTING_HASHTABLE_SIZE + 1;i < light_hash % LIGHTING_HASHTABLE_SIZE + 0x20;i++){
         if(lighting->hash == light_hash)
             return lighting;
         if(lighting->hash){
-            lighting = lighting_hashtable + i % countof(lighting_hashtable);
+            lighting = lighting_hashtable + i % LIGHTING_HASHTABLE_SIZE;
             if(g_time.tick - lighting->update_tick > update_tick){
                 update_tick = g_time.tick - lighting->update_tick;
                 update_dated = lighting;
@@ -39,12 +46,12 @@ static LightHash* lightingGet(uint32 light_hash){
 }
 
 static LightHash* lightingGetRead(uint32 light_hash){
-    LightHash* lighting = lighting_hashtable + light_hash % countof(lighting_hashtable);
-    for(int i = light_hash % countof(lighting_hashtable) + 1;i < light_hash % countof(lighting_hashtable) + 0x20;i++){
+    LightHash* lighting = lighting_hashtable + light_hash % LIGHTING_HASHTABLE_SIZE;
+    for(int i = light_hash % LIGHTING_HASHTABLE_SIZE + 1;i < light_hash % LIGHTING_HASHTABLE_SIZE + 0x20;i++){
         if(lighting->hash == light_hash)
             return lighting;
         if(lighting->hash){
-            lighting = lighting_hashtable + i % countof(lighting_hashtable);
+            lighting = lighting_hashtable + i % LIGHTING_HASHTABLE_SIZE;
             continue;
         }
         return lighting;
@@ -89,7 +96,7 @@ static Color lightingApplyNormal(Vector2 position,Vector2 normal){
     }
     return (Color){lighting.r,lighting.g,lighting.b};
 }
-#include "print.h"
+
 #define GLOBAL_ILLUMINATION_CUTOFF 20
 
 Color lightingFloorGet(Vector2 position,int x,int y,int tile_x,int tile_y){
@@ -110,10 +117,10 @@ Color lightingFloorGet(Vector2 position,int x,int y,int tile_x,int tile_y){
         int tx2 = tile_x + k / area - area / 2;
         int ty2 = tile_y + k % area - area / 2;
         Tile* neighbour = tileGet(tx2,ty2);
-                                        
+        
         if(g_tile_static[neighbour->type].floor || g_tile_static[neighbour->type].low)
             continue;
-                                        
+
         for(int m = 4;m--;){
             Vector2 cell_position = {tx2 + 0.25f + (m / 2) * 0.5f,ty2 + 0.25f + (m % 2) * 0.5f};
             Vector2 direction = vector2Direction(cell_position,position);
@@ -158,6 +165,7 @@ Color lightingFloorGet(Vector2 position,int x,int y,int tile_x,int tile_y){
     floor_hash->hash = hash;
     floor_hash->luminance = lighting;
     floor_hash->update_tick = g_time.time;
+
     return lighting;
 }
 
@@ -181,7 +189,7 @@ Color lightingTileGet(Vector2 position,int x,int y,int index){
         return lighting_hash->luminance;
 
     Color lighting = lightingApplyNormal(position,normals[c_indices[index]]);
-                                
+    
     lighting_hash->luminance = lighting;
     lighting_hash->hash = hash;
     lighting_hash->update_tick = g_time.time;

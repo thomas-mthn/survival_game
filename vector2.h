@@ -88,4 +88,11 @@ static Vector2 vector2Rotate(Vector2 v,float theta){
 	return r;
 }
 
+static Vector2 vector2Rotate90(Vector2 v){
+	Vector2 r;
+	r.x = -v.y;
+	r.y = v.x;
+	return r;
+}
+
 #endif

@@ -57,6 +57,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .grid_consumer = true,
         .power_input = 0.0001f,
         .low = true,
+        .placeable = true,
     },
     [TILE_COMBUSTION] = {
         .color = {0.3f,0.6f,0.5f},
@@ -64,6 +65,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .grid_producer = true,
         .power_output = 0.0005f,
         .low = true,
+        .placeable = true,
     },
     [TILE_LIGHT] = {
         .color = {0.8f,0.55f,0.2f},
@@ -71,11 +73,13 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .grid_consumer = true,
         .power_input = 0.00001f,
         .low = true,
+        .placeable = true,
     },
     [TILE_POWER_POLE] = {
         .color = {0.7f,0.7f,0.3f},
         .grid_io = true,
         .low = true,
+        .placeable = true,
     },
     [TILE_COAL] = {
         .color = {0.05f,0.05f,0.05f},
@@ -135,6 +139,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     [TILE_FARM] = {
         .color = {0.5f,0.3f,0.15f},
         .low = true,
+        .placeable = true,
     },
     [TILE_DIRT] = {
         .color = {0.3f,0.2f,0.07f},
@@ -146,6 +151,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     [TILE_CHEST] = {
         .color = {0.3f,0.2f,0.07f},
         .low = true,
+        .placeable = true,
     },
     [TILE_WALL] = {
         .color = {0.6f,0.2f,0.1f},
@@ -447,6 +453,16 @@ void tileTickPeriodic(int x,int y){
 void tileTick(int x,int y){
     Tile* tile = tileGet(x,y);
     switch(tile->type){
+        case TILE_DOOR:{
+            if(tile->open){
+                tile->openess += 0.01f * g_time.frame_delta;
+                tile->openess = mathMax(tile->openess,1);
+            }
+            else{
+                tile->openess -= 0.01f * g_time.frame_delta;
+                tile->openess = mathMin(tile->openess,0);
+            }
+        } break;
         case TILE_WATER:{
             TileWater* water = tile->data;
             if(water->amount <= 0.3f)

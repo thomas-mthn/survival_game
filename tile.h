@@ -90,6 +90,12 @@ structure(Tile){
     TileType type;
     float temperature;
     union{
+        //door
+        struct{
+            bool open;
+            float openess;
+        };
+        //farm
         struct{
             bool plant;
             int8 plant_growth;

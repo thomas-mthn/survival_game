@@ -32,7 +32,8 @@ structure(GameTime){
 float randomReal(void);
 Vector2 tilePositionTransform(Vector2 position);
 void physicsTick(Vector2* position,Vector2* velocity,float size);
-bool inventoryAdd(Item item);
+void itemAdd(Item* to,Item item);
+Item* inventorySlotGet(Item item);
 bool intersectSquareSquare(Vector2 square1_pos,Vector2 square2_pos,float square1_size,float square2_size);
 unsigned randomSeed(void);
 

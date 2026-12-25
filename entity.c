@@ -267,15 +267,16 @@ void entityTick(void){
     }
     for(EntityItem* entity = g_entity_items,*previous = 0;entity;){
         physicsTick(&entity->position,&entity->velocity,ITEM_SIZE);
-        if(vector2DistanceSquare(g_player.position,entity->position) > 4.0f)
+        Item* free_slot = inventorySlotGet(entity->item);
+        if(!free_slot || vector2DistanceSquare(g_player.position,entity->position) > 4.0f)
             goto next_node;
         Vector2 direction = vector2Direction(entity->position,g_player.position);
         float distance = vector2DistanceSquare(g_player.position,entity->position);
         float strength = 0.1f / distance;
         entity->velocity.x += direction.x * strength * g_time.frame_delta;
         entity->velocity.y += direction.y * strength * g_time.frame_delta;
-        if(vector2DistanceSquare(entity->position,g_player.position) < 0.125f){
-            inventoryAdd(entity->item);
+        if(free_slot && vector2DistanceSquare(entity->position,g_player.position) < 0.125f){
+            itemAdd(free_slot,entity->item);
             if(previous)
                 previous->next = entity->next;
             else

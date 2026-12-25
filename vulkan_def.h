@@ -29,10 +29,13 @@ typedef enum {
     VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO = 27,
     VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO = 28,
     VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO = 30,
+    VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO = 34,
+    VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET = 35,
     VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO = 39,
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO = 40,
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO = 42,
     VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER = 45,
+    VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES = 51,
     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES = 53,
     VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR = 1000001000,
     VK_STRUCTURE_TYPE_PRESENT_INFO_KHR = 1000001001,
@@ -40,6 +43,7 @@ typedef enum {
     VK_STRUCTURE_TYPE_RENDERING_INFO = 1000044000,
     VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO = 1000044001,
     VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO = 1000044002,
+    VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO = 1000244001,
 } VkStructureType;
 
 // Provided by VK_VERSION_1_0
@@ -166,6 +170,58 @@ structure(VkPhysicalDeviceVulkan13Features){
     VkBool32           dynamicRendering;
     VkBool32           shaderIntegerDotProduct;
     VkBool32           maintenance4;
+};
+
+structure(VkPhysicalDeviceVulkan12Features){
+    VkStructureType    sType;
+    void*              pNext;
+    VkBool32           samplerMirrorClampToEdge;
+    VkBool32           drawIndirectCount;
+    VkBool32           storageBuffer8BitAccess;
+    VkBool32           uniformAndStorageBuffer8BitAccess;
+    VkBool32           storagePushConstant8;
+    VkBool32           shaderBufferInt64Atomics;
+    VkBool32           shaderSharedInt64Atomics;
+    VkBool32           shaderFloat16;
+    VkBool32           shaderInt8;
+    VkBool32           descriptorIndexing;
+    VkBool32           shaderInputAttachmentArrayDynamicIndexing;
+    VkBool32           shaderUniformTexelBufferArrayDynamicIndexing;
+    VkBool32           shaderStorageTexelBufferArrayDynamicIndexing;
+    VkBool32           shaderUniformBufferArrayNonUniformIndexing;
+    VkBool32           shaderSampledImageArrayNonUniformIndexing;
+    VkBool32           shaderStorageBufferArrayNonUniformIndexing;
+    VkBool32           shaderStorageImageArrayNonUniformIndexing;
+    VkBool32           shaderInputAttachmentArrayNonUniformIndexing;
+    VkBool32           shaderUniformTexelBufferArrayNonUniformIndexing;
+    VkBool32           shaderStorageTexelBufferArrayNonUniformIndexing;
+    VkBool32           descriptorBindingUniformBufferUpdateAfterBind;
+    VkBool32           descriptorBindingSampledImageUpdateAfterBind;
+    VkBool32           descriptorBindingStorageImageUpdateAfterBind;
+    VkBool32           descriptorBindingStorageBufferUpdateAfterBind;
+    VkBool32           descriptorBindingUniformTexelBufferUpdateAfterBind;
+    VkBool32           descriptorBindingStorageTexelBufferUpdateAfterBind;
+    VkBool32           descriptorBindingUpdateUnusedWhilePending;
+    VkBool32           descriptorBindingPartiallyBound;
+    VkBool32           descriptorBindingVariableDescriptorCount;
+    VkBool32           runtimeDescriptorArray;
+    VkBool32           samplerFilterMinmax;
+    VkBool32           scalarBlockLayout;
+    VkBool32           imagelessFramebuffer;
+    VkBool32           uniformBufferStandardLayout;
+    VkBool32           shaderSubgroupExtendedTypes;
+    VkBool32           separateDepthStencilLayouts;
+    VkBool32           hostQueryReset;
+    VkBool32           timelineSemaphore;
+    VkBool32           bufferDeviceAddress;
+    VkBool32           bufferDeviceAddressCaptureReplay;
+    VkBool32           bufferDeviceAddressMultiDevice;
+    VkBool32           vulkanMemoryModel;
+    VkBool32           vulkanMemoryModelDeviceScope;
+    VkBool32           vulkanMemoryModelAvailabilityVisibilityChains;
+    VkBool32           shaderOutputViewportIndex;
+    VkBool32           shaderOutputLayer;
+    VkBool32           subgroupBroadcastDynamicId;
 };
 
 structure(VkDeviceCreateInfo){
@@ -1099,17 +1155,18 @@ typedef enum{
     VK_BUFFER_USAGE_INDEX_BUFFER_BIT = 0x00000040,
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT = 0x00000080,
     VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT = 0x00000100,
+    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT = 0x00020000,
 } VkBufferUsageFlags;
 
 structure(VkBufferCreateInfo){
-    VkStructureType        sType;
-     void*            pNext;
+    VkStructureType        type;
+     void*            next;
     VkBufferCreateFlags    flags;
     uint64          size;
     VkBufferUsageFlags     usage;
-    VkSharingMode          sharingMode;
-    uint32               queueFamilyIndexCount;
-    uint32*        pQueueFamilyIndices;
+    VkSharingMode          sharing_mode;
+    uint32               n_queue_family_index;
+    uint32*        queue_family_indices;
 };
 
 structure(VkMemoryAllocateInfo){
@@ -1276,6 +1333,105 @@ structure(VkQueueFamilyProperties){
     uint32_t        queueCount;
     uint32_t        timestampValidBits;
     VkExtent3D      minImageTransferGranularity;
+};
+
+typedef enum{
+    VK_DESCRIPTOR_TYPE_SAMPLER = 0,
+    VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER = 1,
+    VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE = 2,
+    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE = 3,
+    VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER = 4,
+    VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER = 5,
+    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER = 6,
+    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER = 7,
+    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC = 8,
+    VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC = 9,
+    VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT = 10,
+} VkDescriptorType;
+
+structure(VkDescriptorImageInfo){
+    void*        sampler;
+    void*      imageView;
+    VkImageLayout    imageLayout;
+};
+
+structure(VkDescriptorBufferInfo){
+    void*        buffer;
+    uint64    offset;
+    uint64    range;
+};
+
+structure(VkWriteDescriptorSet){
+    VkStructureType                  sType;
+    void*                      pNext;
+    void*                  dstSet;
+    uint32                         dstBinding;
+    uint32                         dstArrayElement;
+    uint32                         descriptorCount;
+    VkDescriptorType                 descriptorType;
+    VkDescriptorImageInfo*     pImageInfo;
+    VkDescriptorBufferInfo*    pBufferInfo;
+    void**              pTexelBufferView;
+};
+
+structure(VkCopyDescriptorSet){
+    VkStructureType    sType;
+    void*        pNext;
+    void*    srcSet;
+    uint32           srcBinding;
+    uint32           srcArrayElement;
+    void*    dstSet;
+    uint32           dstBinding;
+    uint32           dstArrayElement;
+    uint32           descriptorCount;
+};
+
+structure(VkDescriptorSetAllocateInfo){
+    VkStructureType sType;
+    void* pNext;
+    void* descriptorPool;
+    uint32 descriptorSetCount;
+    void** pSetLayouts;
+};
+
+typedef enum{
+    VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT = 0x00000001,
+} VkDescriptorPoolCreateFlags;
+
+structure(VkDescriptorPoolSize){
+    VkDescriptorType    type;
+    uint32            descriptorCount;
+};
+
+structure(VkDescriptorPoolCreateInfo){
+    VkStructureType                sType;
+    void*                    pNext;
+    VkDescriptorPoolCreateFlags    flags;
+    uint32                       maxSets;
+    uint32                       poolSizeCount;
+    VkDescriptorPoolSize*    pPoolSizes;
+};
+
+structure(VkDescriptorSetLayoutBinding){
+    uint32              binding;
+    VkDescriptorType      descriptorType;
+    uint32              descriptorCount;
+    VkShaderStageFlags    stageFlags;
+    void**      pImmutableSamplers;
+};
+
+structure(VkDescriptorSetLayoutCreateInfo){
+    VkStructureType                        sType;
+    void*                            pNext;
+    int       flags;
+    uint32                               bindingCount;
+    VkDescriptorSetLayoutBinding*    pBindings;
+};
+
+structure(VkBufferDeviceAddressInfo){
+    VkStructureType    sType;
+    void*        pNext;
+    void* buffer;
 };
 
 #endif

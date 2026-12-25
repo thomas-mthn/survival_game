@@ -93,7 +93,7 @@ static Item inventory[10] = {
     {.count = 0xFF,.type = TILE_COMBUSTION},
     {.count = 0xFF,.type = ITEM_POWER_WIRE},
     {.count = 0xFF,.type = TILE_COAL},
-    {.count = 1,.type = ITEM_BUCKET},
+    {.count = 0xFF,.type = TILE_DOOR},
     {.count = 0xFF,.type = TILE_LIGHT,},
     {.count = 1,.type = ITEM_TORCH,.activated = true,.durability = 1},
     {.count = 0xFF,.type = TILE_METAL},
@@ -372,22 +372,28 @@ static struct{
     Item* from;
 } item_held;
 
-bool inventoryAdd(Item item){
-    for(int i = 0;i < countof(inventory);i++){
-        Item* slot = inventory + i;
-        if(slot->type != item.type)
-            continue;
-        slot->count += item.count;
-        return true;
+void itemAdd(Item* to,Item item){
+    if(to->type == item.type)
+        to->count += item.count;
+    else
+        *to = item;
+}
+
+Item* inventorySlotGet(Item item){
+    if((item.type < TILE_ESIZE || !g_item_static[item.item_type].single)){
+        for(int i = 0;i < countof(inventory);i++){
+            Item* slot = inventory + i;
+            if(slot->type == item.type)
+                return slot;
+        }
     }
     for(int i = 0;i < countof(inventory);i++){
         Item* slot = inventory + i;
-        if(slot->count)
-            continue;
-        *slot = item;
-        return true;
+        if(!slot->count)
+            return slot;
+           
     }
-    return false;
+    return 0;
 }
 
 static void inventoryMove(Item* slot){
@@ -444,9 +450,11 @@ static void mouseLeftClick(void){
             }
             break;
         purchase:
-            if(!craftingCraftable(recipy))
-                break;
             recipy = crafting_recipies[recipy_index];
+            Item* free_slot = inventorySlotGet(recipy.result);
+            if(!free_slot || !craftingCraftable(recipy))
+                break;
+            
             for(int i = countof(inventory);i--;){
                 Item* slot = inventory + i;
                 if(!slot->count)
@@ -465,8 +473,7 @@ static void mouseLeftClick(void){
                     slot->count -= n_pay;
                 }
             }
-            
-            inventoryAdd(recipy.result);
+            itemAdd(free_slot,recipy.result);
         } break;
         case MENU_NONE:{
             for(int i = countof(inventory);i--;){
@@ -575,11 +582,10 @@ static void mouseLeftClick(void){
                 } break;
                 default:{
                     switch(tile->type){
+                        case TILE_DOOR:{
+                            tile->open ^= true;
+                        } break;
                         case TILE_FARM:{
-                            if(tile->plant && tile->plant_growth == FARM_GROWN){
-                                tile->plant_growth = 0;
-                                inventoryAdd((Item){.item_type = ITEM_BERRY,.count = 1});
-                            }
                             switch(item_hold.tile_type){
                                 case TILE_PLANT:{
                                     tile->plant = true;
@@ -590,6 +596,16 @@ static void mouseLeftClick(void){
                                         break;
                                     tile->farm_dirt += 0x10;
                                     item_hold.count -= 1;
+                                } break;
+                                default:{
+                                    if(tile->plant && tile->plant_growth == FARM_GROWN){\
+                                        Item append = {.item_type = ITEM_BERRY,.count = 1};
+                                        Item* free_slot = inventorySlotGet(append);
+                                        if(!free_slot)
+                                            break;
+                                        tile->plant_growth = 0;
+                                        itemAdd(free_slot,append);
+                                    }
                                 } break;
                             }
                         } break;
@@ -1134,57 +1150,42 @@ int main(void){
                             lighting[j].g *= g_tile_static[tile->type].color.g;
                             lighting[j].b *= g_tile_static[tile->type].color.b;
                         }
-                        Vector2 pos = tilePositionTransform((Vector2){x + 0.5f,y + 0.5f});
+                        Vector2 pos = tilePositionTransform((Vector2){x + 0.25f,y + 0.25f});
                         renderTileLow(pos,tileSizeTransformFloat(1.0f),lighting);
                     }
                     else{
-                        for(int i = 4;i--;){
-                            int tx = i / 2;
-                            int ty = i % 2;
-                            Vector2 corner_pos[] = {
-                                {x + tx * 0.5f,y + ty * 0.5f},
-                                {x + tx * 0.5f,y + 0.5f + ty * 0.5f},
-                                {x + tx * 0.5f + 0.5f,y + ty * 0.5f},
-                                {x + tx * 0.5f + 0.5f,y + 0.5f + ty * 0.5f},
-                            };
-                            TileStatic* tile_s = g_tile_static + tile->type;
-                            if(tile_s->floor){
-                                Color lighting[countof(corner_pos)] = {0};
-                                for(int j = countof(corner_pos);j--;){
-                                    lighting[j] = lightingFloorGet(corner_pos[j],x * 2 + tx + j / 2,y * 2 + ty + j % 2,x,y);
-                                    lighting[j].r *= tile_s->color.r;
-                                    lighting[j].g *= tile_s->color.g;
-                                    lighting[j].b *= tile_s->color.b;
-                                }
+                        TileStatic* tile_s = g_tile_static + tile->type;
+
+                        for(int j = 4 * 4;j--;){
+                            int jx = j / 4;
+                            int jy = j % 4;
+                            lightingFloorGet((Vector2){x + jx * 0.25f,y + jy * 0.25f},x * 4 + jx,y * 4 + jy,x,y);
+                        }
+                        
+                        if(tile_s->floor){
+                            Vector2 world_pos = {x + 0.5f,y + 0.5f};
+                            Vector2 t_pos = {x + 0.5f,y + 0.5f};
+                            Vector2 pos = tilePositionTransform(t_pos);
+                            renderFloor(pos,tileSizeTransform(1.0f),(void*)&tile_s->color,world_pos);
+                            continue;
+                        }
+                        else{
+                            int c_indices[] = {0,2,1,5,3,7,4,6};
                                 
-                                Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
-                                renderFloor(pos,tileSizeTransformFloat(0.5f),lighting);
-                                continue;
-                            }
                             Vector2i offsets[] = {
                                 {0,0},{0,1},
                                 {0,0},{1,0},
                                 {0,0},{1,0},
                                 {0,0},{0,1},
                             };
-                            Color lighting[countof(corner_pos) * 2] = {0};
-                            int c_indices[] = {0,2,1,5,3,7,4,6};
-                            
                             for(int j = countof(c_indices);j--;){
-                                lighting[c_indices[j]] = lightingTileGet(corner_pos[c_indices[j] / 2],x * 2 + tx + offsets[j].x,y * 2 + ty + offsets[j].y,j);
-                                lighting[c_indices[j]].r *= g_tile_static[tile->type].color.r;
-                                lighting[c_indices[j]].g *= g_tile_static[tile->type].color.g;
-                                lighting[c_indices[j]].b *= g_tile_static[tile->type].color.b;
+                                lightingTileGet((Vector2){x + c_indices[j] / 2 / 2 * 0.5f,y + c_indices[j] / 2 % 2 * 0.5f},x * 2 + offsets[j].x,y * 2 + offsets[j].y,j);
                             }
                             
+                            Vector2 world_pos = {x + 0.5f,y + 0.5f};
+                            Vector2 t_pos = {x + 0.5f,y + 0.5f};
+                            Vector2 pos = tilePositionTransform(t_pos);
                             int border = 0;
-
-                            for(int j = countof(g_neighbours);j--;){
-                                Tile* neighbour = tileGet(x + tx * 0.5f + g_neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + g_neighbours[j].y * 0.5f + 0.25f);
-                                if(neighbour == tile)
-                                    continue;
-                                border |= (neighbour->type == TILE_AIR || g_tile_static[neighbour->type].low) << j;
-                            }
                             for(int j = countof(g_neighbours);j--;){
                                 Vector2i neighbours[] = {
                                     { 1,1},
@@ -1192,14 +1193,131 @@ int main(void){
                                     {-1, 1},
                                     {1,-1},
                                 };
-                                border |= (tileGet(x + tx * 0.5f + neighbours[j].x * 0.5f + 0.25f,y  + ty * 0.5f + neighbours[j].y * 0.5f + 0.25f)->type == TILE_AIR) << j + 4;
+                                border |= (tileGet(x + g_neighbours[j].x,y + g_neighbours[j].y)->type == TILE_AIR) << j;
+                                border |= (tileGet(x + neighbours[j].x,y + neighbours[j].y)->type == TILE_AIR) << j + 4;
                             }
+                            if(border & 0x01){
+                                Vector2 t_pos = {x + 0.875f,y + 0.5f};
+                                Vector2 size = {0.25f,1.0f};
+                                if(border & 0x04){
+                                    t_pos.y -= 0.125f;
+                                    size.y -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.875f,y + 0.875f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,3 | 2 << 2,tile_s->color);
+                                }
+                                if(border & 0x08){
+                                    t_pos.y += 0.125f;
+                                    size.y -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.875f,y + 0.125f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,3 | 1 << 2,tile_s->color);
+                                }
+                                Vector2 pos = tilePositionTransform(t_pos);
+                                renderWall(pos,tileSizeTransform(size),t_pos,size,3,tile_s->color);
+                            }
+#if 1
+                            if(border & 0x02){
+                                Vector2 t_pos = {x + 0.125f,y + 0.5f};
+                                Vector2 size = {0.25f,1.0f};
 
-                            if(border){
-                                Vector2 pos = tilePositionTransform((Vector2){x + 0.25f + 0.5f * tx,y + 0.25f + 0.5f * ty});
-                                renderTile(pos,tileSizeTransform(0.5f),lighting,border);
+                                if(border & 0x04){
+                                    t_pos.y -= 0.125f;
+                                    size.y -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.125f,y + 0.875f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,0 | 2 << 2,tile_s->color);
+                                }
+                                if(border & 0x08){
+                                    t_pos.y += 0.125f;
+                                    size.y -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.125f,y + 0.125f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,0 | 1 << 2,tile_s->color);
+                                }
+                                Vector2 pos = tilePositionTransform(t_pos);
+                                renderWall(pos,tileSizeTransform(size),t_pos,size,0,tile_s->color);
+                            }
+                            if(border & 0x04){
+                                Vector2 t_pos = {x + 0.5f,y + 0.875f};
+                                Vector2 size = {1.0f,0.25f};
+                                if(border & 0x01){
+                                    t_pos.x -= 0.125f;
+                                    size.x -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.875f,y + 0.875f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,2 | 3 << 2,tile_s->color);
+                                }
+                                if(border & 0x02){
+                                    t_pos.x += 0.125f;
+                                    size.x -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.125f,y + 0.875f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,2 | 0 << 2,tile_s->color);
+                                }
+                                Vector2 pos = tilePositionTransform(t_pos);
+                                
+                                renderWall(pos,tileSizeTransform(size),t_pos,size,2,tile_s->color);
+                            }
+                            if(border & 0x08){
+                                Vector2 t_pos = {x + 0.5f,y + 0.125f};
+                                Vector2 size = {1.0f,0.25f};
+                                if(border & 0x01){
+                                    t_pos.x -= 0.125f;
+                                    size.x -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.875f,y + 0.125f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,1 | 3 << 2,tile_s->color);
+                                }
+                                if(border & 0x02){
+                                    t_pos.x += 0.125f;
+                                    size.x -= 0.25f;
+                                    
+                                    Vector2 c_t_pos = {x + 0.125f,y + 0.125f};
+                                    Vector2 c_size = {0.25f,0.25f};
+                                    Vector2 pos = tilePositionTransform(c_t_pos);
+                                    renderCorner(pos,tileSizeTransform(c_size),c_t_pos,1 | 0 << 2,tile_s->color);
+                                }
+                                Vector2 pos = tilePositionTransform(t_pos);
+                                renderWall(pos,tileSizeTransform(size),t_pos,size,1,tile_s->color);
+                            }
+#endif
+                            for(int i = 4;i--;){
+                                int tx = i / 2;
+                                int ty = i % 2;
+                                Vector2 corner_pos[] = {
+                                    {x + tx * 0.5f,y + ty * 0.5f},
+                                    {x + tx * 0.5f,y + 0.5f + ty * 0.5f},
+                                    {x + tx * 0.5f + 0.5f,y + ty * 0.5f},
+                                    {x + tx * 0.5f + 0.5f,y + 0.5f + ty * 0.5f},
+                                };
+                                Vector2i offsets[] = {
+                                    {0,0},{0,1},
+                                    {0,0},{1,0},
+                                    {0,0},{1,0},
+                                    {0,0},{0,1},
+                                };
+                                int c_indices[] = {0,2,1,5,3,7,4,6};
+                            
+                                for(int j = countof(c_indices);j--;)
+                                    lightingTileGet(corner_pos[c_indices[j] / 2],x * 2 + tx + offsets[j].x,y * 2 + ty + offsets[j].y,j);
                             }
                         }
+                     
                     }
                 }
                 else{
@@ -1449,6 +1567,7 @@ int main(void){
         //cleanup
         prev_time = g_time.time;
         g_time.tick += 1;
+        lightingUpload();
         lightingListClear();
         if(g_settings.vulkan)
             vulkanSwapBuffers();

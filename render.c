@@ -69,17 +69,19 @@ void renderFrame(Vector2 position,Vector2 size,Color color,float thickness,Rende
     renderRectangle((Vector2){position.x + size_transform.x - thickness_transform.x,position.y},(Vector2){thickness,size.y},color,transformation);
 }
 
-void renderTile(Vector2 position,float size,Color* lighting,int border){
+void renderWall(Vector2 position,Vector2 size,Vector2 world_position,Vector2 world_size,int orientation,Color color){
     position = renderAspectratioTransform(position);
-    if(g_settings.vulkan)
-        vulkanRectangleLighting(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
-    else
-        openglRectangleLighting(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,border);
+    vulkanRenderWall(position,renderAspectratioTransform(size),world_position,world_size,orientation,(void*)&color);
 }
 
-void renderFloor(Vector2 position,float size,Color* lighting){
+void renderCorner(Vector2 position,Vector2 size,Vector2 world_position,int orientation,Color color){
     position = renderAspectratioTransform(position);
-    vulkanRenderFloor(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting);
+    vulkanRenderCorner(position,renderAspectratioTransform(size),world_position,orientation,(void*)&color);
+}
+
+void renderFloor(Vector2 position,float size,Color* lighting,Vector2 world_position){
+    position = renderAspectratioTransform(position);
+    vulkanRenderFloor(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,world_position);
 }
 
 void renderTileLow(Vector2 position,float size,Color* lighting){
