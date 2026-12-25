@@ -11,7 +11,7 @@ EntityBee* g_entity_bees;
 EntityPlayer g_player = {
     .position = {(int)(CHUNK_WIDTH / 2) + MATH_EPSILON,(int)(CHUNK_WIDTH / 2) + MATH_EPSILON},
     .health = 1,
-    .gas = 1,
+    .gas = 0.25f,
     .food = 1,
 };
 

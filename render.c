@@ -84,9 +84,9 @@ void renderFloor(Vector2 position,float size,Color* lighting,Vector2 world_posit
     vulkanRenderFloor(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,world_position);
 }
 
-void renderTileLow(Vector2 position,float size,Color* lighting){
+void renderTileLow(Vector2 position,float size,Color* lighting,Vector2 world_position){
     position = renderAspectratioTransform(position);
-    vulkanRenderTileLow(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting);
+    vulkanRenderTileLow(position,renderAspectratioTransform((Vector2){size,size}),(float*)lighting,world_position);
 }
 
 void renderChar(Vector2 position,char c,float scale,Color color,float thickness,RenderTransformation transformation){

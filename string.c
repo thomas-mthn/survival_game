@@ -169,3 +169,15 @@ String stringCopy(MemoryArena* arena,String string){
     memoryCopy(string_new.data,string.data,string.size);
     return string_new;
 }
+
+String stringWordNext(String string){
+    while(string.size && *string.data != ' '){
+        string.data += 1;
+        string.size -= 1;
+    }
+    while(string.size && *string.data == ' '){
+        string.data += 1;
+        string.size -= 1;
+    }
+    return string;
+}

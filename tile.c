@@ -19,7 +19,7 @@ String g_item_names[] = {
 #undef X
 };
 
-String itemNameGet(int type){    
+String itemNameGet(int type){
     return type < TILE_ESIZE ? g_tile_names[type] : g_item_names[type - TILE_ESIZE];
 }
 
@@ -127,6 +127,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
         .color = {0.05f,0.3f,0.9f},
         .unbreakable = true,
         .floor = true,
+        .has_gas = true,
     },
     [TILE_GEYSER] = {
         .color = {0.9f,0.9f,0.9f},
@@ -160,6 +161,7 @@ TileStatic g_tile_static[TILE_ESIZE] = {
     [TILE_DOOR] = {
         .color = {0.4f,0.1f,0.05f},
         .placeable = true,
+        .has_gas = true,
     },
 };
 
@@ -292,10 +294,22 @@ TileType tileChooseTile(float* weights){
     return TILE_NONE;
 }
 
+Gas* tileGasGet(Tile* tile){
+    if(tile->type == TILE_AIR)
+        return ((TileAir*)tile->data)->gasses;
+    if(tile->type == TILE_CHEST)
+        return ((TileChest*)tile->data)->gasses;
+    if(tile->type == TILE_DOOR)
+        return ((TileGas*)tile->data)->open ? ((TileGas*)tile->data)->gasses : 0;
+    if(g_tile_static[tile->type].has_gas || g_tile_static[tile->type].low)
+        return ((TileGas*)tile->data)->gasses;
+    return 0;
+}
+
 PowerGrid* tilePowerGridGet(Tile* tile){
     switch(tile->type){
         default:{
-            return ((TilePowerIO*)tile->data)->grid;
+            return ((TileGas*)tile->data)->grid;
         } break;
     }
 }
@@ -303,7 +317,7 @@ PowerGrid* tilePowerGridGet(Tile* tile){
 void tilePowerGridSet(Tile* tile,PowerGrid* grid){
     switch(tile->type){
         default:{
-            ((TilePowerIO*)tile->data)->grid = grid;
+            ((TileGas*)tile->data)->grid = grid;
         } break;
     }
 }
@@ -311,39 +325,31 @@ void tilePowerGridSet(Tile* tile,PowerGrid* grid){
 void tileSet(Tile* tile,TileType type){
     if(tile->type == type)
         return;
+    
     TileStatic* tile_s = g_tile_static + tile->type;
     
     if(tile_s->grid_io)
         powerGridTileRemove(tile);
     
     switch(tile->type){
-        case TILE_AIR: case TILE_WATER:{
+        case TILE_AIR: case TILE_WATER: case TILE_DOOR:{
             allocatorFreeListFree(&g_allocator_world,tile->data);
         } break;
         default:{
             TileStatic* tile_s = g_tile_static + tile->type;
-            if(tile_s->grid_io)
+            if(tile_s->grid_io || tile_s->has_gas)
                 allocatorFreeListFree(&g_allocator_world,tile->data);
         } break;
     }
+    tile->data = 0;
     switch(type){
-        case TILE_FARM:{
-            tile->plant = false;
-            tile->plant_growth = 0;
-        } break;
-        case TILE_CHEST:{
-            tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileChest));
-        } break;
-        case TILE_WATER:{
-            tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileWater));
-        } break;
         case TILE_AIR:{
             tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileAir));
         } break;
         default:{
             TileStatic* tile_s = g_tile_static + type;
-            if(tile_s->grid_io)
-                tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TilePowerIO));
+            if(tile_s->low || tile_s->has_gas)
+                tile->data = allocatorFreeListAllocZero(&g_allocator_world,sizeof(TileGas));
         } break;
     }
     tile->type = type;
@@ -433,7 +439,7 @@ void tileTickPeriodic(int x,int y){
                 if(neighbour->type == TILE_AIR)
                     tileSet(neighbour,TILE_WATER);
                 if(neighbour->type == TILE_WATER){
-                    TileWater* water = neighbour->data;
+                    TileGas* water = neighbour->data;
                     water->amount += 0.001f;
                     water->amount = mathMin(water->amount,1);
                 }
@@ -452,107 +458,98 @@ void tileTickPeriodic(int x,int y){
 
 void tileTick(int x,int y){
     Tile* tile = tileGet(x,y);
+    TileStatic* tile_s = g_tile_static + tile->type;
+    Gas* tile_gas = tileGasGet(tile);
+    if(tile_gas){
+        for(int i = countof(g_neighbours);i--;){
+            Tile* side = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
+            Gas* side_gas = tileGasGet(side);
+            if(!side_gas)
+                continue;
+            Gas* tile_breath = tile_gas + GAS_BREATH;
+            Gas* tile_plant = tile_gas + GAS_PLANT;
+            Gas* side_breath = side_gas + GAS_BREATH;
+            Gas* side_plant = side_gas + GAS_PLANT;
+            float flow = tile_breath->amount + tile_plant->amount - side_breath->amount - side_plant->amount;
+            if(flow > 0){
+                flow *= FLOW_FACTOR;
+                float sum = tile_breath->amount + tile_plant->amount;
+                float gas = tile_breath->amount / sum;
+                float plant_gas = tile_plant->amount / sum;
+                tile_breath->amount -= gas * flow;
+                tile_plant->amount -= plant_gas * flow;
+                side_breath->amount += gas * flow;
+                side_plant->amount += plant_gas * flow;
+                tile_breath->flow[i] += gas * flow;
+                tile_plant->flow[i] += plant_gas * flow;
+                side_breath->flow[i ^ 1] -= gas * flow;
+                side_plant->flow[i ^ 1] -= plant_gas * flow;
+            }
+            float sum = tile_breath->amount + tile_plant->amount;
+            if(sum < MATH_EPSILON)
+                continue;
+            float gas_1 = tile_breath->amount / sum;
+            float plant_gas_1 = tile_plant->amount / sum;
+            sum = side_breath->amount + side_plant->amount;
+            if(sum < MATH_EPSILON)
+                continue;
+            float gas_2 = side_breath->amount / sum;
+            float plant_gas_2 = side_plant->amount / sum;
+
+            float flow_gas = (gas_1 - gas_2) * tile_breath->amount * FLOW_FACTOR * 0.5f;
+            tile_breath->amount -= flow_gas;
+            side_breath->amount += flow_gas;
+
+            float flow_gas_plant = (plant_gas_1 - plant_gas_2) * tile_plant->amount * FLOW_FACTOR * 0.5f;
+            tile_plant->amount -= flow_gas_plant;
+            side_plant->amount += flow_gas_plant;
+
+            tile_breath->flow[i] += flow_gas;
+            tile_plant->flow[i] += flow_gas_plant;
+
+            side_breath->flow[i ^ 1] -= flow_gas;
+            side_plant->flow[i ^ 1] -= flow_gas_plant;
+        }
+        float spawn_change = randomReal() * 0x4 / g_time.frame_delta;
+        TileAir* air = tile->data;
+        if(air->gasses[GAS_BREATH].amount > spawn_change){
+            EntityGas* entity = memoryAllocateZero(sizeof *entity);
+            entity->life_time = 0x40;
+            entity->gas_type = GAS_BREATH;
+            entity->position = (Vector2){x + randomReal(),y + randomReal()};
+            entity->next = g_entity_gas;
+            g_entity_gas = entity;
+        }
+        spawn_change = randomReal() * 0x4 / g_time.frame_delta;
+        if(air->gasses[GAS_PLANT].amount > spawn_change){
+            EntityGas* entity = memoryAllocateZero(sizeof *entity);
+            entity->life_time = 0x40;
+            entity->gas_type = GAS_PLANT;
+            entity->position = (Vector2){x + randomReal(),y + randomReal()};
+            entity->next = g_entity_gas;
+            g_entity_gas = entity;
+        }
+    }
     switch(tile->type){
-        case TILE_DOOR:{
-            if(tile->open){
-                tile->openess += 0.01f * g_time.frame_delta;
-                tile->openess = mathMax(tile->openess,1);
-            }
-            else{
-                tile->openess -= 0.01f * g_time.frame_delta;
-                tile->openess = mathMin(tile->openess,0);
-            }
-        } break;
         case TILE_WATER:{
-            TileWater* water = tile->data;
+            TileGas* water = tile->data;
             if(water->amount <= 0.3f)
                 break;
             for(int i = countof(g_neighbours);i--;){
                 Tile* neighbour = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
                 if(neighbour->type == TILE_AIR){
                     tileSet(neighbour,TILE_WATER);
-                    TileWater* neighbour_water = neighbour->data;
+                    TileGas* neighbour_water = neighbour->data;
                     neighbour_water->amount = water->amount - 0.3f;
                     water->amount = 0.3f; 
                 }
                 else if(neighbour->type == TILE_WATER){
-                    TileWater* neighbour_water = neighbour->data;
+                    TileGas* neighbour_water = neighbour->data;
                     float flow = water->amount - neighbour_water->amount - 0.3f;
                     if(flow <= 0)
                         continue;
                     neighbour_water->amount += flow;
                 }
-            }
-        } break;
-        case TILE_AIR:{
-            for(int i = countof(g_neighbours);i--;){
-                Tile* side = tileGet(x + g_neighbours[i].x,y + g_neighbours[i].y);
-                if(side->type != TILE_AIR)
-                    continue;
-                TileAir* tile_air = tile->data;
-                TileAir* side_air = side->data;
-                Gas* tile_breath = tile_air->gasses + GAS_BREATH;
-                Gas* tile_plant = tile_air->gasses + GAS_PLANT;
-                Gas* side_breath = side_air->gasses + GAS_BREATH;
-                Gas* side_plant = side_air->gasses + GAS_PLANT;
-                float flow = tile_breath->amount + tile_plant->amount - side_breath->amount - side_plant->amount;
-                if(flow > 0){
-                    flow *= FLOW_FACTOR;
-                    float sum = tile_breath->amount + tile_plant->amount;
-                    float gas = tile_breath->amount / sum;
-                    float plant_gas = tile_plant->amount / sum;
-                    tile_breath->amount -= gas * flow;
-                    tile_plant->amount -= plant_gas * flow;
-                    side_breath->amount += gas * flow;
-                    side_plant->amount += plant_gas * flow;
-                    tile_breath->flow[i] += gas * flow;
-                    tile_plant->flow[i] += plant_gas * flow;
-                    side_breath->flow[i ^ 1] -= gas * flow;
-                    side_plant->flow[i ^ 1] -= plant_gas * flow;
-                }
-                float sum = tile_breath->amount + tile_plant->amount;
-                if(sum < MATH_EPSILON)
-                    continue;
-                float gas_1 = tile_breath->amount / sum;
-                float plant_gas_1 = tile_plant->amount / sum;
-                sum = side_breath->amount + side_plant->amount;
-                if(sum < MATH_EPSILON)
-                    continue;
-                float gas_2 = side_breath->amount / sum;
-                float plant_gas_2 = side_plant->amount / sum;
-
-                float flow_gas = (gas_1 - gas_2) * tile_breath->amount * FLOW_FACTOR * 0.5f;
-                tile_breath->amount -= flow_gas;
-                side_breath->amount += flow_gas;
-
-                float flow_gas_plant = (plant_gas_1 - plant_gas_2) * tile_plant->amount * FLOW_FACTOR * 0.5f;
-                tile_plant->amount -= flow_gas_plant;
-                side_plant->amount += flow_gas_plant;
-
-                tile_breath->flow[i] += flow_gas;
-                tile_plant->flow[i] += flow_gas_plant;
-
-                side_breath->flow[i ^ 1] -= flow_gas;
-                side_plant->flow[i ^ 1] -= flow_gas_plant;
-            }
-            float spawn_change = randomReal() * 0x4 / g_time.frame_delta;
-            TileAir* air = tile->data;
-            if(air->gasses[GAS_BREATH].amount > spawn_change){
-                EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                entity->life_time = 0x40;
-                entity->gas_type = GAS_BREATH;
-                entity->position = (Vector2){x + randomReal(),y + randomReal()};
-                entity->next = g_entity_gas;
-                g_entity_gas = entity;
-            }
-            spawn_change = randomReal() * 0x4 / g_time.frame_delta;
-            if(air->gasses[GAS_PLANT].amount > spawn_change){
-                EntityGas* entity = memoryAllocateZero(sizeof *entity);
-                entity->life_time = 0x40;
-                entity->gas_type = GAS_PLANT;
-                entity->position = (Vector2){x + randomReal(),y + randomReal()};
-                entity->next = g_entity_gas;
-                g_entity_gas = entity;
             }
         } break;
         case TILE_PLANT:{

@@ -66,7 +66,7 @@ void main(){
     color_2 *= uv_io.x * uv_io.x;
 
     if(uv_io.x < uv_io.y)
-        FragColor.rgb = color_1 * color_io;
+        FragColor.rgb = color_1 * color_io * 2.0;
     else
-        FragColor.rgb = color_2 * color_io;
+        FragColor.rgb = color_2 * color_io * 2.0;
 } 

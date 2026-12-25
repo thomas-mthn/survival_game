@@ -26,6 +26,7 @@ String stringInsertChar(MemoryArena* arena,String string,char c,int index);
 String stringWordSlice(String string);
 void stringToUpper(String string);
 void stringToLower(String string);
+String stringWordNext(String strin);
 
 #define STRING_LITERAL(STRING) {.size = sizeof(STRING) - 1,.data = (char*)(STRING)}
 

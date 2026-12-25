@@ -164,16 +164,12 @@ static Pipeline pipeline_floor = {
 };
 
 static Pipeline pipeline_tile_low = {
-    .n_attribute = 6,
+    .n_attribute = 4,
     .attributes = (VkVertexInputAttributeDescription[]){
-#if 0
-        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,position) },
-        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexTile,uv) },
-        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_1) },
-        { 3,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_2) },
-        { 4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_3) },
-        { 5,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexTile,color_4) },
-#endif
+        { 0,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,position) },
+        { 1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,uv) },
+        { 2,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(VertexFloor,color) },
+        { 3,0,VK_FORMAT_R32G32_SFLOAT,offsetof(VertexFloor,world_position) },
     },
 };
 
@@ -827,8 +823,8 @@ void vulkanRenderFloor(Vector2 position,Vector2 size,float* color,Vector2 world_
     renderFloorOrTileLow(position,size,color,true,world_position);
 }
 
-void vulkanRenderTileLow(Vector2 position,Vector2 size,float* color){
-    renderFloorOrTileLow(position,size,color,false,(Vector2){0});
+void vulkanRenderTileLow(Vector2 position,Vector2 size,float* color,Vector2 world_position){
+    renderFloorOrTileLow(position,size,color,false,world_position);
 }
 
 void vulkanRectangle(Vector2 position,Vector2 size,float* color){

@@ -61,7 +61,7 @@ static LightHash* lightingGetRead(uint32 light_hash){
 
 Color lightingApply(Vector2 position){
     if(!g_settings.lighting)
-        return (Color){0};
+        return (Color){1,1,1};
     Color lighting = {0};
     for(Light* light = light_list;light;light = light->next){
         Tile* tile = tileGet(light->position.x,light->position.y);
@@ -78,7 +78,7 @@ Color lightingApply(Vector2 position){
 
 static Color lightingApplyNormal(Vector2 position,Vector2 normal){
     if(!g_settings.lighting)
-        return (Color){0};
+        return (Color){1,1,1};
     Color lighting = {0};
     for(Light* light = light_list;light;light = light->next){
         Tile* tile = tileGet(light->position.x,light->position.y);

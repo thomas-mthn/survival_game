@@ -41,11 +41,11 @@ uint lightingGetRead(uint light_hash){
 }
 
 void main(){
-    int x = int(floor(world_position_io.x * 4.0));
-    int y = int(floor(world_position_io.y * 4.0));
+    int x = int(floor(world_position_io.x * 2.0));
+    int y = int(floor(world_position_io.y * 2.0));
 
-    float fx = fract(world_position_io.x * 4.0);
-    float fy = fract(world_position_io.y * 4.0);
+    float fx = fract(world_position_io.x * 2.0);
+    float fy = fract(world_position_io.y * 2.0);
 
     vec3 lum[4];
 
@@ -53,7 +53,7 @@ void main(){
         uint hash = mathHash((x + i / 2 & 0xFFFFu) << 16 | (y + i % 2 & 0xFFFFu) | 0x80000000);
         uint index = lightingGetRead(hash);
         if(index == ~0u){
-            lum[i] = vec3(1,0,1);
+            lum[i] = vec3(1,0,1);   
             continue;
         }
         lum[i] = vec3(pc.lightmap.data[index].luminance[0],pc.lightmap.data[index].luminance[1],pc.lightmap.data[index].luminance[2]);

@@ -26,7 +26,7 @@ void renderValueBar(Vector2 position,Vector2 size,Color color,float value,Render
 void renderSegment(Vector2 p1,Vector2 p2,float thickness,Color color,RenderTransformation transformation);
 
 void renderFloor(Vector2 position,float size,Color* lighting,Vector2 world_position);
-void renderTileLow(Vector2 position,float size,Color* lighting);
+void renderTileLow(Vector2 position,float size,Color* lighting,Vector2 world_position);
 void renderWall(Vector2 position,Vector2 size,Vector2 world_position,Vector2 world_size,int orientation,Color color);
 void renderCorner(Vector2 position,Vector2 size,Vector2 world_position,int orientation,Color color);
 

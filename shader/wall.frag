@@ -52,7 +52,7 @@ void main(){
     uint hash = mathHash((x & 0x3FFFu) << 17 | (y & 0x3FFFu) << 3 | orientation_io);
     uint index = lightingGetRead(hash);
     if(index == ~0u){
-        FragColor.rgb = vec3(1,0,1);
+        FragColor.rgb = vec3(0,0,0);
         return;
     }
     vec3 color_1 = vec3(pc.lightmap.data[index].luminance[0],pc.lightmap.data[index].luminance[1],pc.lightmap.data[index].luminance[2]);
@@ -68,10 +68,10 @@ void main(){
     
     index = lightingGetRead(hash);
     if(index == ~0u){
-        FragColor.rgb = vec3(1,0,1);       
+        FragColor.rgb = vec3(0,0,0);       
         return;
     }
     vec3 color_2 = vec3(pc.lightmap.data[index].luminance[0],pc.lightmap.data[index].luminance[1],pc.lightmap.data[index].luminance[2]);
     
-    FragColor.rgb = mix(color_1,color_2,m) * uv_io.y * uv_io.y * color_io;
+    FragColor.rgb = mix(color_1,color_2,m) * uv_io.y * uv_io.y * color_io * 2.0;
 } 

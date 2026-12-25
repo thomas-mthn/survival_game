@@ -4,6 +4,9 @@
 #include "tile.h"
 #include "vector2.h"
 
+#define N_LIGHTMAP 2
+#define LIGHTMAP_SIZE (1.0f / N_LIGHTMAP)
+
 void lightingUpload(void);
 
 Color lightingApply(Vector2 positio);

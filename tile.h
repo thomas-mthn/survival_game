@@ -69,6 +69,7 @@ structure(ItemStatic){
 };
 
 structure(TileChest){
+    Gas gasses[GAS_ESIZE];
     Item item[0x10];
 };
 
@@ -76,12 +77,16 @@ structure(TileAir){
     Gas gasses[GAS_ESIZE];
 };
 
-structure(TileWater){
+structure(TileGas){
     Gas gasses[GAS_ESIZE];
+    
+    //water
     float amount;
-};
+    
+    //door
+    bool open;
 
-structure(TilePowerIO){
+    //power
     float fuel;
     PowerGrid* grid;
 };
@@ -90,11 +95,6 @@ structure(Tile){
     TileType type;
     float temperature;
     union{
-        //door
-        struct{
-            bool open;
-            float openess;
-        };
         //farm
         struct{
             bool plant;
@@ -140,12 +140,14 @@ structure(TileStatic){
     bool low : 1;
     bool floor : 1;
     bool placeable : 1;
+    bool has_gas : 1;
 };
 
 float tileNeighbourInfluence(TileType neighbour_type,RuleSet ruleset,float weight);
 TileType tileChooseTile(float* weights);
 PowerGrid* tilePowerGridGet(Tile* tile);
 void tilePowerGridSet(Tile* tile,PowerGrid* grid);
+Gas* tileGasGet(Tile* tile);
 
 Tile* tileGetInt(int x,int y);
 Tile* tileGetFloat(float x,float y);

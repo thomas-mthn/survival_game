@@ -29,8 +29,9 @@ static void gridProducerAdd(PowerGrid* grid,Tile* tile,Vector2i position){
 }
 
 void powerGridTileRemove(Tile* tile){
-    TilePowerIO* power = tile->data;
+    TileGas* power = tile->data;
     PowerGrid* grid = power->grid;
+    PRINT_VAR(grid);
     if(!grid)
         return;
     if(powergrid_list == grid){
@@ -45,8 +46,8 @@ void powerGridTileRemove(Tile* tile){
         }
     }
     for(PowerConnection* connection = grid->connection_list;connection;connection = connection->next){
-        ((TilePowerIO*)connection->tile_source->data)->grid = 0;
-        ((TilePowerIO*)connection->tile_desination->data)->grid = 0;
+        ((TileGas*)connection->tile_source->data)->grid = 0;
+        ((TileGas*)connection->tile_desination->data)->grid = 0;
     }
     for(PowerConnection* connection = grid->connection_list;connection;connection = connection->next){
         if(connection->tile_source == tile || connection->tile_desination == tile)
@@ -141,8 +142,8 @@ bool powerGridWireAdd(Vector2i position,Vector2i wire_position){
             gridProducerAdd(grid_append,source,wire_position);
     }
 
-    ((TilePowerIO*)tile->data)->grid = grid_append;
-    ((TilePowerIO*)source->data)->grid = grid_append;
+    ((TileGas*)tile->data)->grid = grid_append;
+    ((TileGas*)source->data)->grid = grid_append;
     
     return true;
 }
@@ -161,7 +162,7 @@ void powerGridTick(void){
         float input = 0;
         float output = 0;
         for(TileNode* node = grid->producers;node;node = node->next){
-            TilePowerIO* combustion = node->tile->data;
+            TileGas* combustion = node->tile->data;
             float power = mathMin(g_tile_static[node->tile->type].power_output,combustion->fuel);
             if(power <= 0)
                 continue;
@@ -188,7 +189,7 @@ void powerGridTick(void){
         float input_fraction = output ? mathMin(output / input,1) : 0;
         float output_fraction = input ? mathMin(input / output,1) : 0;
         for(TileNode* node = grid->producers;node;node = node->next){
-            TilePowerIO* combustion = node->tile->data;
+            TileGas* combustion = node->tile->data;
             combustion->fuel -= g_tile_static[node->tile->type].power_output * output_fraction;
             combustion->fuel = mathMax(combustion->fuel,0);
         }
